@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: erp
       POSTGRES_PASSWORD: local_demo
@@ -17,13 +17,13 @@ services:
 
   app:
     build: .
-    environment:
-      DATABASE_URL: postgresql://erp:local_demo@db:5432/erp
-      SESSION_COOKIE_NAME: erp_session
-      SESSION_TTL_HOURS: "12"
-      COOKIE_SECURE: "false"
+    env_file:
+      - .env
+    volumes:
+      - hf_cache:/home/appuser/.cache/huggingface
     ports:
       - "127.0.0.1:8000:8000"
+    tty: True
     depends_on:
       db:
         condition: service_healthy
@@ -38,7 +38,9 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
-      start_period: 5s
+      # First startup downloads the Hugging Face embedding model into hf_cache;
+      # keep the container in "starting" state on slower networks.
+      start_period: 3600s
 
   web:
     build: ./frontend
@@ -55,3 +57,4 @@ services:
 
 volumes:
   data:
+  hf_cache:

@@ -26,15 +26,19 @@ def test_fresh_database_applies_migrations_in_order(test_database_url: str) -> N
                 """
                 SELECT schema_name
                 FROM information_schema.schemata
-                WHERE schema_name IN ('source', 'identity', 'public')
+                WHERE schema_name IN ('source', 'identity', 'knowledge', 'public')
                 """
             ).fetchall()
         }
+        vector_extension = conn.execute(
+            "SELECT extname FROM pg_extension WHERE extname = 'vector'"
+        ).fetchone()
 
     assert applied == EXPECTED_VERSIONS
     assert [row[0] for row in rows] == EXPECTED_VERSIONS
     assert all(len(row[1]) == 64 for row in rows)
-    assert schemas == {"source", "identity", "public"}
+    assert schemas == {"source", "identity", "knowledge", "public"}
+    assert vector_extension == ("vector",)
 
 
 def test_migrations_are_idempotent(test_database_url: str) -> None:
@@ -45,7 +49,7 @@ def test_migrations_are_idempotent(test_database_url: str) -> None:
 
     assert first == EXPECTED_VERSIONS
     assert second == []
-    assert len(rows) == 3
+    assert len(rows) == len(EXPECTED_VERSIONS)
 
 
 def test_apply_migrations_requires_autocommit(test_database_url: str) -> None:

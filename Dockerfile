@@ -7,8 +7,9 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY src ./src
+COPY knowledge ./knowledge
+RUN --mount=type=cache,target=/root/.cache/pip pip install .
 
-FROM base AS test
 
 RUN --mount=type=cache,target=/root/.cache/pip pip install ".[test]"
 
@@ -17,25 +18,22 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install ".[test]"
 # database is configured, pgserver starts an embedded PostgreSQL 16 server.
 RUN python -m pytest && touch /tmp/tests-passed
 
-FROM base AS builder
 
-RUN --mount=type=cache,target=/root/.cache/pip pip install .
+# ENV PYTHONDONTWRITEBYTECODE=1 \
+#     PYTHONUNBUFFERED=1 \
+#     HF_HOME=/home/appuser/.cache/huggingface
 
-FROM python:3.12-slim AS runtime
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-
-RUN useradd --create-home --uid 10001 appuser
+# RUN useradd --create-home --uid 10001 appuser \
+#     && mkdir -p /home/appuser/.cache/huggingface \
+#     && chown -R appuser:appuser /home/appuser
 
 # This marker makes the runtime image depend on the test stage, so every
 # build of the final image runs the test suite first.
 COPY --from=test /tmp/tests-passed /tmp/tests-passed
-COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
+# COPY --from=base /app/knowledge /app/knowledge
 
 WORKDIR /app
-USER appuser
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python -m erp.infrastructure.db.migrate && exec python -m uvicorn erp.presentation.api.app:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "python -m src.erp.infrastructure.db.migrate && python -m src.erp.infrastructure.knowledge.ingest && exec python -m uvicorn src.erp.presentation.api.app:app --host 0.0.0.0 --port 8000"]

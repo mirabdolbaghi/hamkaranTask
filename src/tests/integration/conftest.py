@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 
 from erp.infrastructure.config import get_settings
 from erp.infrastructure.db.migrate import apply_migrations
-from tests.support import EXPECTED_MIGRATION_VERSIONS
+from tests.support import EXPECTED_MIGRATION_VERSIONS, TestHashEmbedder
 
 
 @pytest.fixture(scope="session")
@@ -96,7 +96,11 @@ def api_app(migrated_database_url: str, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SESSION_TTL_HOURS", "12")
     monkeypatch.setenv("COOKIE_SECURE", "false")
     get_settings.cache_clear()
+
+    from erp.presentation.api.dependencies import get_text_embedder
+
     application = create_app()
+    application.dependency_overrides[get_text_embedder] = lambda: TestHashEmbedder()
     yield application
     get_settings.cache_clear()
 

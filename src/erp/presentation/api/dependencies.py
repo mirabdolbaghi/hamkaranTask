@@ -2,15 +2,19 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import timedelta
+from functools import lru_cache
 
 import psycopg
 from fastapi import Depends, Request
 
 from erp.application.identity.service import AuthService
+from erp.application.knowledge.dto import TextEmbedder
+from erp.application.knowledge.service import AskKnowledgeBase, GetKnowledgeStatus
 from erp.application.reporting.overview import GetBranchOverview
 from erp.domain.identity.models import User
 from erp.infrastructure.config import Settings, get_settings
 from erp.infrastructure.db.connection import get_connection
+from erp.infrastructure.db.knowledge import PostgresKnowledgeRepository
 from erp.infrastructure.db.reporting import PostgresBranchOverviewRepository
 from erp.infrastructure.identity.repositories import (
     PostgresSessionRepository,
@@ -20,9 +24,19 @@ from erp.infrastructure.identity.security import (
     ScryptPasswordHasher,
     SecretsTokenManager,
 )
+from erp.infrastructure.knowledge.embedding import create_text_embedder
 
 _PASSWORD_HASHER = ScryptPasswordHasher()
 _TOKEN_MANAGER = SecretsTokenManager()
+
+
+@lru_cache(maxsize=8)
+def _cached_text_embedder(settings: Settings) -> TextEmbedder:
+    return create_text_embedder(settings)
+
+
+def get_text_embedder(settings: Settings = Depends(get_settings)) -> TextEmbedder:
+    return _cached_text_embedder(settings)
 
 
 def get_db_connection() -> Iterator[psycopg.Connection]:
@@ -56,3 +70,17 @@ def get_branch_overview_use_case(
     conn: psycopg.Connection = Depends(get_db_connection),
 ) -> GetBranchOverview:
     return GetBranchOverview(PostgresBranchOverviewRepository(conn))
+
+
+def get_ask_knowledge_use_case(
+    conn: psycopg.Connection = Depends(get_db_connection),
+    embedder: TextEmbedder = Depends(get_text_embedder),
+) -> AskKnowledgeBase:
+    return AskKnowledgeBase(PostgresKnowledgeRepository(conn), embedder)
+
+
+def get_knowledge_status_use_case(
+    conn: psycopg.Connection = Depends(get_db_connection),
+    embedder: TextEmbedder = Depends(get_text_embedder),
+) -> GetKnowledgeStatus:
+    return GetKnowledgeStatus(PostgresKnowledgeRepository(conn), embedder)

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel, Field
 
+from erp.application.knowledge.dto import KnowledgeSearchHit, KnowledgeStats, RagAnswer
 from erp.application.reporting.dto import BranchOverview
 from erp.domain.identity.models import User
 
@@ -48,4 +51,55 @@ class BranchOverviewResponse(BaseModel):
             posted_invoices_count=overview.posted_invoices_count,
             active_services_count=overview.active_services_count,
             net_sales_rial=overview.net_sales_rial,
+        )
+
+
+class KnowledgeAskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    top_k: int = Field(default=3, ge=1, le=10)
+
+
+class KnowledgeSourceResponse(BaseModel):
+    document_id: str
+    title: str
+    body: str
+    valid_from: date | None
+    score: float
+
+    @classmethod
+    def from_hit(cls, hit: KnowledgeSearchHit) -> KnowledgeSourceResponse:
+        return cls(
+            document_id=hit.document_id,
+            title=hit.title,
+            body=hit.body,
+            valid_from=hit.valid_from,
+            score=round(hit.score, 6),
+        )
+
+
+class KnowledgeAskResponse(BaseModel):
+    question: str
+    answer: str
+    sources: list[KnowledgeSourceResponse]
+
+    @classmethod
+    def from_dto(cls, result: RagAnswer) -> KnowledgeAskResponse:
+        return cls(
+            question=result.question,
+            answer=result.answer,
+            sources=[
+                KnowledgeSourceResponse.from_hit(hit) for hit in result.sources
+            ],
+        )
+
+
+class KnowledgeStatusResponse(BaseModel):
+    documents_count: int
+    embedding_dimensions: int
+
+    @classmethod
+    def from_dto(cls, stats: KnowledgeStats) -> KnowledgeStatusResponse:
+        return cls(
+            documents_count=stats.documents_count,
+            embedding_dimensions=stats.embedding_dimensions,
         )

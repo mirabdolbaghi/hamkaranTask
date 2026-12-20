@@ -10,7 +10,7 @@ from erp.domain.identity.errors import (
     PermissionDenied,
 )
 from erp.infrastructure.db.connection import check_connection
-from erp.presentation.api.routers import auth, overview
+from erp.presentation.api.routers import auth, knowledge, overview
 
 _ERROR_RESPONSES: list[tuple[type[Exception], int, str]] = [
     (InvalidCredentials, 401, "نام کاربری یا گذرواژه نادرست است."),
@@ -54,6 +54,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(overview.router)
+    app.include_router(knowledge.router)
     return app
 
 
