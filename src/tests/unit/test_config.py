@@ -6,7 +6,6 @@ from erp.infrastructure.config import (
     DEFAULT_DATABASE_URL,
     DEFAULT_EMBEDDING_API_BASE,
     DEFAULT_EMBEDDING_BATCH_SIZE,
-    DEFAULT_EMBEDDING_DEVICE,
     DEFAULT_EMBEDDING_DIMENSIONS,
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_EMBEDDING_PROVIDER,
@@ -27,7 +26,6 @@ ENV_VARS = (
     "EMBEDDING_DIMENSIONS",
     "EMBEDDING_API_BASE",
     "EMBEDDING_API_KEY",
-    "EMBEDDING_DEVICE",
     "EMBEDDING_BATCH_SIZE",
     "EMBEDDING_TIMEOUT_SECONDS",
 )
@@ -53,15 +51,14 @@ def test_defaults() -> None:
         embedding_dimensions=DEFAULT_EMBEDDING_DIMENSIONS,
         embedding_api_base=DEFAULT_EMBEDDING_API_BASE,
         embedding_api_key="",
-        embedding_device=DEFAULT_EMBEDDING_DEVICE,
         embedding_batch_size=DEFAULT_EMBEDDING_BATCH_SIZE,
         embedding_timeout_seconds=DEFAULT_EMBEDDING_TIMEOUT_SECONDS,
     )
     assert settings.session_cookie_name == "erp_session"
     assert settings.session_ttl_hours == 12
     assert settings.cookie_secure is False
-    assert settings.embedding_provider == "huggingface"
-    assert settings.embedding_model == "intfloat/multilingual-e5-base"
+    assert settings.embedding_provider == "openai"
+    assert settings.embedding_model == "text-embedding-3-small"
     assert settings.embedding_dimensions == 768
 
 
@@ -75,7 +72,6 @@ def test_environment_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EMBEDDING_DIMENSIONS", "768")
     monkeypatch.setenv("EMBEDDING_API_BASE", "https://api.example.com/v1")
     monkeypatch.setenv("EMBEDDING_API_KEY", "test-key")
-    monkeypatch.setenv("EMBEDDING_DEVICE", "cuda")
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "16")
     monkeypatch.setenv("EMBEDDING_TIMEOUT_SECONDS", "12.5")
 
@@ -91,7 +87,6 @@ def test_environment_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
         embedding_dimensions=768,
         embedding_api_base="https://api.example.com/v1",
         embedding_api_key="test-key",
-        embedding_device="cuda",
         embedding_batch_size=16,
         embedding_timeout_seconds=12.5,
     )
@@ -122,7 +117,6 @@ def test_env_file_values(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
         "EMBEDDING_DIMENSIONS=768\n"
         "EMBEDDING_API_BASE=https://api.example.com/v1\n"
         "EMBEDDING_API_KEY=file-key\n"
-        "EMBEDDING_DEVICE=cuda\n"
         "EMBEDDING_BATCH_SIZE=16\n"
         "EMBEDDING_TIMEOUT_SECONDS=12.5\n",
         encoding="utf-8",
@@ -141,7 +135,6 @@ def test_env_file_values(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
         embedding_dimensions=768,
         embedding_api_base="https://api.example.com/v1",
         embedding_api_key="file-key",
-        embedding_device="cuda",
         embedding_batch_size=16,
         embedding_timeout_seconds=12.5,
     )

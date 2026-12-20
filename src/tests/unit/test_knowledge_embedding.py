@@ -1,63 +1,15 @@
 from __future__ import annotations
 
 import json
-import sys
-import types
 
 import httpx
 import pytest
 
 from erp.infrastructure.config import Settings
 from erp.infrastructure.knowledge.embedding import (
-    HuggingFaceEmbedder,
     OpenAICompatibleEmbedder,
     create_text_embedder,
 )
-
-
-class _FakeSentenceTransformer:
-    instances: list[_FakeSentenceTransformer] = []
-    dimensions = 3
-
-    def __init__(self, model_name: str, *, device: str = "cpu") -> None:
-        self.model_name = model_name
-        self.device = device
-        self.encoded: list[list[str]] = []
-        self.kwargs: list[dict[str, object]] = []
-        type(self).instances.append(self)
-
-    def get_sentence_embedding_dimension(self) -> int:
-        return self.dimensions
-
-    def encode(self, texts: list[str], **kwargs: object) -> list[list[float]]:
-        self.encoded.append(texts)
-        self.kwargs.append(kwargs)
-        return [[3.0, 0.0, 0.0] if text else [0.0, 0.0, 0.0] for text in texts]
-
-
-def _install_fake_sentence_transformers(
-    monkeypatch: pytest.MonkeyPatch, dimensions: int = 3
-) -> type[_FakeSentenceTransformer]:
-    _FakeSentenceTransformer.instances = []
-    _FakeSentenceTransformer.dimensions = dimensions
-    module = types.ModuleType("sentence_transformers")
-    module.SentenceTransformer = _FakeSentenceTransformer  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
-    return _FakeSentenceTransformer
-
-
-
-
-
-def test_huggingface_embedder_rejects_dimension_mismatch(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _install_fake_sentence_transformers(monkeypatch, dimensions=3)
-    embedder = HuggingFaceEmbedder("multilingual-e5-base", dimensions=4)
-
-    with pytest.raises(ValueError, match="dimensional embeddings"):
-        embedder.embed("text")
-
 
 
 def test_openai_compatible_embedder_posts_batches_and_preserves_order() -> None:
@@ -173,10 +125,12 @@ def _settings(**overrides: object) -> Settings:
     return Settings(**values)  # type: ignore[arg-type]
 
 
-def test_create_text_embedder_selects_huggingface_by_default() -> None:
+def test_create_text_embedder_selects_openai_compatible_by_default() -> None:
     embedder = create_text_embedder(_settings())
 
-    assert isinstance(embedder, HuggingFaceEmbedder)
+    assert isinstance(embedder, OpenAICompatibleEmbedder)
+    assert embedder.model_name == "text-embedding-3-small"
+    embedder.close()
 
 
 def test_create_text_embedder_selects_openai_compatible_backend() -> None:

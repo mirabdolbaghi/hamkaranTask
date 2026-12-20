@@ -1,16 +1,11 @@
-"""Text embedding adapters for the knowledge vector store.
+"""Text embedding adapter for the knowledge vector store.
 
-Two backends are supported:
+``OpenAICompatibleEmbedder`` supports any HTTP API that implements the OpenAI
+``/v1/embeddings`` contract, including OpenAI itself, Azure OpenAI gateways,
+Ollama, vLLM and other OpenAI-compatible providers.
 
-* ``huggingface``: a local Sentence Transformers model. The model is loaded
-  lazily so importing the application (and running the test suite) does not
-  require downloading model weights.
-* ``openai``: any HTTP API that implements the OpenAI ``/v1/embeddings``
-  contract, including OpenAI itself, Azure OpenAI gateways, Ollama, vLLM and
-  other OpenAI-compatible providers.
-
-Both adapters return L2-normalized 768-dimensional vectors so they can share
-the same pgvector column and HNSW index.
+Returned vectors are L2-normalized 768-dimensional vectors so they can share
+the pgvector column and HNSW index.
 """
 
 from __future__ import annotations
@@ -44,88 +39,6 @@ def _validate_dimensions(vector: Sequence[float], expected: int, source: str) ->
             f"EMBEDDING_DIMENSIONS is {expected}. Use a model with {expected} "
             "dimensions or create a migration for a different vector size."
         )
-
-
-class HuggingFaceEmbedder(TextEmbedder):
-    """Local Sentence Transformers embedder with lazy model loading.
-
-    For ``intfloat/multilingual-e5-*`` models the recommended ``query:`` and
-    ``passage:`` prefixes are applied automatically. Other models are embedded
-    without prefixes.
-    """
-
-    def __init__(
-        self,
-        model_name: str ,
-        *,
-        dimensions: int ,
-        device: str = "cpu",
-        batch_size: int = 32,
-    ) -> None:
-        if dimensions <= 0:
-            raise ValueError("dimensions must be positive")
-        if batch_size <= 0:
-            raise ValueError("batch_size must be positive")
-        self._model_name = model_name
-        self._dimensions = dimensions
-        self._device = device
-        self._batch_size = batch_size
-        self._model: Any | None = None
-
-    @property
-    def dimensions(self) -> int:
-        return self._dimensions
-
-    @property
-    def model_name(self) -> str:
-        return self._model_name
-
-    def embed(self, text: str) -> list[float]:
-        return self.embed_query(text)
-
-    def embed_query(self, text: str) -> list[float]:
-        return self._encode([text])[0]
-
-    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
-        return self._encode(texts)
-
-    def _load_model(self) -> Any:
-        if self._model is not None:
-            return self._model
-        try:
-            from sentence_transformers import SentenceTransformer
-        except ImportError as exc:  # pragma: no cover - depends on optional extra
-            raise RuntimeError(
-                "Hugging Face embeddings require the optional 'embeddings' "
-                "dependencies. Install them with: pip install '.[embeddings]'"
-            ) from exc
-
-        model = SentenceTransformer(self._model_name, device=self._device)
-        actual_dimensions = model.get_sentence_embedding_dimension()
-        if actual_dimensions != self._dimensions:
-            raise ValueError(
-                f"model {self._model_name!r} produces {actual_dimensions}-dimensional "
-                f"embeddings, but EMBEDDING_DIMENSIONS is {self._dimensions}. "
-                f"Use a {self._dimensions}-dimensional model or create a new migration."
-            )
-        self._model = model
-        return model
-
-    def _encode(self, texts: Sequence[str]) -> list[list[float]]:
-        if not texts:
-            return []
-        model = self._load_model()
-        vectors = model.encode(
-            list(texts),
-            batch_size=self._batch_size,
-            normalize_embeddings=True,
-            convert_to_numpy=True,
-            show_progress_bar=False,
-        )
-        result = [_normalize(vector) for vector in vectors]
-        for vector in result:
-            _validate_dimensions(vector, self._dimensions, self._model_name)
-        return result
 
 
 class OpenAICompatibleEmbedder(TextEmbedder):
@@ -245,13 +158,6 @@ class OpenAICompatibleEmbedder(TextEmbedder):
 def create_text_embedder(settings: Settings) -> TextEmbedder:
     """Build the configured embedding adapter from application settings."""
     provider = settings.embedding_provider.strip().lower()
-    if provider in {"huggingface", "hf", "local", "sentence-transformers"}:
-        return HuggingFaceEmbedder(
-            settings.embedding_model,
-            dimensions=settings.embedding_dimensions,
-            device=settings.embedding_device,
-            batch_size=settings.embedding_batch_size,
-        )
     if provider in {"openai", "openai-compatible", "api"}:
         return OpenAICompatibleEmbedder(
             settings.embedding_model,
@@ -263,5 +169,5 @@ def create_text_embedder(settings: Settings) -> TextEmbedder:
         )
     raise ValueError(
         f"unsupported EMBEDDING_PROVIDER {settings.embedding_provider!r}; "
-        "expected 'huggingface' or 'openai'"
+        "expected 'openai'"
     )

@@ -9,11 +9,10 @@ DEFAULT_DATABASE_URL = "postgresql://erp:local_demo@127.0.0.1:55432/erp"
 DEFAULT_SESSION_COOKIE_NAME = "erp_session"
 DEFAULT_SESSION_TTL_HOURS = 12
 DEFAULT_ENV_FILE = ".env"
-DEFAULT_EMBEDDING_PROVIDER = "huggingface"
-DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-base"
+DEFAULT_EMBEDDING_PROVIDER = "openai"
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 DEFAULT_EMBEDDING_DIMENSIONS = 768
 DEFAULT_EMBEDDING_API_BASE = "https://api.openai.com/v1"
-DEFAULT_EMBEDDING_DEVICE = "cpu"
 DEFAULT_EMBEDDING_BATCH_SIZE = 32
 DEFAULT_EMBEDDING_TIMEOUT_SECONDS = 30.0
 
@@ -67,7 +66,6 @@ class Settings:
     embedding_dimensions: int = DEFAULT_EMBEDDING_DIMENSIONS
     embedding_api_base: str = DEFAULT_EMBEDDING_API_BASE
     embedding_api_key: str = ""
-    embedding_device: str = DEFAULT_EMBEDDING_DEVICE
     embedding_batch_size: int = DEFAULT_EMBEDDING_BATCH_SIZE
     embedding_timeout_seconds: float = DEFAULT_EMBEDDING_TIMEOUT_SECONDS
 
@@ -93,7 +91,6 @@ def get_settings() -> Settings:
         ),
         embedding_api_base=read("EMBEDDING_API_BASE", DEFAULT_EMBEDDING_API_BASE),
         embedding_api_key=read("EMBEDDING_API_KEY", ""),
-        embedding_device=read("EMBEDDING_DEVICE", DEFAULT_EMBEDDING_DEVICE),
         embedding_batch_size=int(
             read("EMBEDDING_BATCH_SIZE", str(DEFAULT_EMBEDDING_BATCH_SIZE))
         ),
