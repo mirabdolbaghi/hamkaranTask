@@ -7,6 +7,7 @@ DISCOUNT_LIMITS_BY_TIER: dict[str, int] = {
     "gold": 10,
     "standard": 5,
 }
+CUSTOMER_TIERS = frozenset(DISCOUNT_LIMITS_BY_TIER)
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +16,7 @@ class Customer:
     name: str
     branch: str
     tier: str
-
+    
     def max_discount_pct(self) -> int:
         return DISCOUNT_LIMITS_BY_TIER.get(self.tier, DEFAULT_DISCOUNT_LIMIT_PCT)
 

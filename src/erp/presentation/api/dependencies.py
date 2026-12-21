@@ -7,12 +7,14 @@ from functools import lru_cache
 import psycopg
 from fastapi import Depends, Request
 
+from erp.application.agent.dto import ChatModel
+from erp.application.agent.service import RunAssistantAgent
+from erp.application.agent.tools import AssistantToolkit
 from erp.application.identity.service import AuthService
-from erp.application.invoicing.service import CreateInvoice
 from erp.application.knowledge.dto import TextEmbedder
-from erp.application.knowledge.service import AskKnowledgeBase, GetKnowledgeStatus
-from erp.application.reporting.overview import GetBranchOverview
+from erp.application.knowledge.service import AskKnowledgeBase
 from erp.domain.identity.models import User
+from erp.infrastructure.agent.llm import create_chat_model
 from erp.infrastructure.config import Settings, get_settings
 from erp.infrastructure.db.connection import get_connection
 from erp.infrastructure.db.invoicing import PostgresInvoiceRepository
@@ -39,6 +41,15 @@ def _cached_text_embedder(settings: Settings) -> TextEmbedder:
 
 def get_text_embedder(settings: Settings = Depends(get_settings)) -> TextEmbedder:
     return _cached_text_embedder(settings)
+
+
+@lru_cache(maxsize=8)
+def _cached_chat_model(settings: Settings) -> ChatModel:
+    return create_chat_model(settings)
+
+
+def get_chat_model(settings: Settings = Depends(get_settings)) -> ChatModel:
+    return _cached_chat_model(settings)
 
 
 def get_db_connection() -> Iterator[psycopg.Connection]:
@@ -75,27 +86,26 @@ def get_reporting_repository(
     return PostgresReportingRepository(conn, default_branch=user.branch)
 
 
-def get_branch_overview_use_case(
-    repository: PostgresReportingRepository = Depends(get_reporting_repository),
-) -> GetBranchOverview:
-    return GetBranchOverview(repository)
-
-
-def get_create_invoice_use_case(
+def get_assistant_agent_use_case(
     conn: psycopg.Connection = Depends(get_db_connection),
-) -> CreateInvoice:
-    return CreateInvoice(PostgresInvoiceRepository(conn))
-
-
-def get_ask_knowledge_use_case(
-    conn: psycopg.Connection = Depends(get_db_connection),
+    settings: Settings = Depends(get_settings),
     embedder: TextEmbedder = Depends(get_text_embedder),
-) -> AskKnowledgeBase:
-    return AskKnowledgeBase(PostgresKnowledgeRepository(conn), embedder)
-
-
-def get_knowledge_status_use_case(
-    conn: psycopg.Connection = Depends(get_db_connection),
-    embedder: TextEmbedder = Depends(get_text_embedder),
-) -> GetKnowledgeStatus:
-    return GetKnowledgeStatus(PostgresKnowledgeRepository(conn), embedder)
+    chat_model: ChatModel = Depends(get_chat_model),
+    user: User = Depends(get_current_user),
+    reporting_repository: PostgresReportingRepository = Depends(
+        get_reporting_repository
+    ),
+) -> RunAssistantAgent:
+    toolkit = AssistantToolkit(
+        user,
+        ask_knowledge=AskKnowledgeBase(
+            PostgresKnowledgeRepository(conn), embedder
+        ),
+        reporting_repository=reporting_repository,
+        invoicing_repository=PostgresInvoiceRepository(conn),
+    )
+    return RunAssistantAgent(
+        chat_model,
+        toolkit,
+        max_tool_rounds=settings.llm_max_tool_rounds,
+    )

@@ -52,6 +52,10 @@ export const authApi = {
   me: () => request("/api/auth/me"),
 };
 
-export const overviewApi = {
-  get: () => request("/api/overview"),
+export const agentApi = {
+  ask: (message, history = []) =>
+    request("/api/assistant/agent", {
+      method: "POST",
+      body: { message, history },
+    }),
 };

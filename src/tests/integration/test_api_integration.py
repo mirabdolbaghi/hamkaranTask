@@ -25,7 +25,7 @@ def _session_rows(db_conn: psycopg.Connection) -> list[dict]:
     ).fetchall()
 
 
-def test_login_overview_logout_flow_for_sales_expert(
+def test_login_logout_flow_for_sales_expert(
     api_app,
     api_client: TestClient,
     db_conn: psycopg.Connection,
@@ -66,16 +66,6 @@ def test_login_overview_logout_flow_for_sales_expert(
     assert me.status_code == 200
     assert me.json() == login.json()
 
-    overview = api_client.get("/api/overview", params={"branch": ISFAHAN})
-    assert overview.status_code == 200
-    assert overview.json() == {
-        "branch": TEHRAN,
-        "customers_count": 75,
-        "posted_invoices_count": 1388,
-        "active_services_count": 7,
-        "net_sales_rial": 581_875_924_000,
-    }
-
     logout = api_client.post("/api/auth/logout")
     assert logout.status_code == 204
     assert "Max-Age=0" in logout.headers["set-cookie"]
@@ -91,7 +81,7 @@ def test_login_overview_logout_flow_for_sales_expert(
     assert stale_response.json() == {"detail": MSG_INVALID_SESSION}
 
 
-def test_analyst_permissions_and_overview(api_client: TestClient) -> None:
+def test_analyst_permissions(api_client: TestClient) -> None:
     login = api_client.post(
         "/api/auth/login", json={"username": "user2", "password": "demo2-erp"}
     )
@@ -103,13 +93,8 @@ def test_analyst_permissions_and_overview(api_client: TestClient) -> None:
     assert body["branch"] == TEHRAN
     assert body["permissions"] == ["reports:read"]
 
-    overview = api_client.get("/api/overview")
-    assert overview.status_code == 200
-    assert overview.json()["branch"] == TEHRAN
-    assert overview.json()["posted_invoices_count"] == 1388
 
-
-def test_isfahan_expert_is_scoped_to_isfahan(api_client: TestClient) -> None:
+def test_isfahan_expert_login_is_scoped_to_isfahan(api_client: TestClient) -> None:
     login = api_client.post(
         "/api/auth/login", json={"username": "user3", "password": "demo3-erp"}
     )
@@ -117,16 +102,6 @@ def test_isfahan_expert_is_scoped_to_isfahan(api_client: TestClient) -> None:
     assert login.status_code == 200
     assert login.json()["branch"] == ISFAHAN
     assert login.json()["permissions"] == ["proformas:manage", "reports:read"]
-
-    overview = api_client.get("/api/overview", params={"branch": TEHRAN})
-    assert overview.status_code == 200
-    assert overview.json() == {
-        "branch": ISFAHAN,
-        "customers_count": 75,
-        "posted_invoices_count": 1432,
-        "active_services_count": 7,
-        "net_sales_rial": 579_174_889_000,
-    }
 
 
 def test_login_trims_and_lowercases_username(api_client: TestClient) -> None:
@@ -163,10 +138,9 @@ def test_anonymous_requests_are_rejected(
     db_conn: psycopg.Connection,
 ) -> None:
     with TestClient(api_app) as client:
-        for path in ("/api/auth/me", "/api/overview"):
-            response = client.get(path)
-            assert response.status_code == 401
-            assert response.json() == {"detail": MSG_INVALID_SESSION}
+        response = client.get("/api/auth/me")
+        assert response.status_code == 401
+        assert response.json() == {"detail": MSG_INVALID_SESSION}
 
         client.cookies.set("erp_session", "unknown-session-token")
         response = client.get("/api/auth/me")
@@ -195,7 +169,9 @@ def test_deactivated_user_loses_access_and_cannot_log_in(
     db_conn.execute("UPDATE identity.users SET is_active = false WHERE id = 3")
 
     assert api_client.get("/api/auth/me").status_code == 401
-    assert api_client.get("/api/overview").status_code == 401
+    assert api_client.post(
+        "/api/assistant/agent", json={"message": "سلام"}
+    ).status_code == 401
 
     relogin = api_client.post(
         "/api/auth/login", json={"username": "user3", "password": "demo3-erp"}

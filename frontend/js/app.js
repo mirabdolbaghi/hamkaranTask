@@ -1,15 +1,34 @@
-import { authApi, overviewApi } from "./api.js";
-import { renderDashboard, renderLoading, renderLogin } from "./views.js";
+import { agentApi, authApi } from "./api.js";
+import { renderChat, renderLoading, renderLogin } from "./views.js";
 
 const root = document.getElementById("app");
+
+const createAgentState = () => ({
+  messages: [],
+  error: "",
+  pending: false,
+});
 
 const state = {
   booting: true,
   user: null,
-  overview: null,
-  overviewError: null,
   login: { username: "", error: "", pending: false },
+  agent: createAgentState(),
 };
+
+function scrollChatToBottom() {
+  const box = document.getElementById("agent-messages");
+  if (box) {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function focusAgentInput() {
+  const input = document.getElementById("agent-message");
+  if (input && !input.disabled) {
+    input.focus();
+  }
+}
 
 function render() {
   if (state.booting) {
@@ -20,35 +39,19 @@ function render() {
     root.innerHTML = renderLogin(state.login);
     return;
   }
-  root.innerHTML = renderDashboard({
+  root.innerHTML = renderChat({
     user: state.user,
-    overview: state.overview,
-    overviewError: state.overviewError,
+    agent: state.agent,
   });
+  scrollChatToBottom();
+  focusAgentInput();
 }
 
 function resetToLogin(message = "") {
   state.booting = false;
   state.user = null;
-  state.overview = null;
-  state.overviewError = null;
   state.login = { username: "", error: message, pending: false };
-  render();
-}
-
-async function loadOverview() {
-  state.overview = null;
-  state.overviewError = null;
-  render();
-  try {
-    state.overview = await overviewApi.get();
-  } catch (error) {
-    if (error.status === 401) {
-      resetToLogin("نشست شما منقضی شده است. دوباره وارد شوید.");
-      return;
-    }
-    state.overviewError = error.message || "دریافت اطلاعات شعبه ناموفق بود.";
-  }
+  state.agent = createAgentState();
   render();
 }
 
@@ -73,8 +76,8 @@ async function handleLogin(form) {
   try {
     state.user = await authApi.login(username, password);
     state.login = { username: "", error: "", pending: false };
+    state.agent = createAgentState();
     render();
-    await loadOverview();
   } catch (error) {
     state.login = {
       username,
@@ -94,10 +97,78 @@ async function handleLogout() {
   resetToLogin();
 }
 
+async function handleAgentAsk(form) {
+  if (state.agent.pending) {
+    return;
+  }
+  const message = form.elements.message.value.trim();
+  if (!message) {
+    state.agent = {
+      ...state.agent,
+      error: "پیام خود را وارد کنید.",
+    };
+    render();
+    return;
+  }
+
+  const history = state.agent.messages.map(({ role, content }) => ({
+    role,
+    content,
+  }));
+  const messages = [...state.agent.messages, { role: "user", content: message }];
+  state.agent = { messages, error: "", pending: true };
+  render();
+  try {
+    const result = await agentApi.ask(message, history);
+    state.agent = {
+      messages: [
+        ...messages,
+        {
+          role: "assistant",
+          content: result.reply,
+          sources: result.sources || [],
+          tool_calls: result.tool_calls || [],
+        },
+      ],
+      error: "",
+      pending: false,
+    };
+  } catch (error) {
+    if (error.status === 401) {
+      resetToLogin("نشست شما منقضی شده است. دوباره وارد شوید.");
+      return;
+    }
+    state.agent = {
+      messages,
+      error: error.message || "ارتباط با دستیار ناموفق بود.",
+      pending: false,
+    };
+  }
+  render();
+}
+
 root.addEventListener("submit", (event) => {
   if (event.target.id === "login-form") {
     event.preventDefault();
     handleLogin(event.target);
+  } else if (event.target.id === "agent-form") {
+    event.preventDefault();
+    handleAgentAsk(event.target);
+  }
+});
+
+root.addEventListener("keydown", (event) => {
+  if (
+    event.target.id === "agent-message" &&
+    event.key === "Enter" &&
+    !event.shiftKey &&
+    !event.isComposing
+  ) {
+    event.preventDefault();
+    const form = document.getElementById("agent-form");
+    if (form) {
+      form.requestSubmit();
+    }
   }
 });
 
@@ -123,8 +194,17 @@ root.addEventListener("click", (event) => {
     return;
   }
 
-  if (event.target.closest("#retry-overview")) {
-    loadOverview();
+  const suggestion = event.target.closest("[data-agent-suggestion]");
+  if (suggestion && !state.agent.pending) {
+    const input = document.getElementById("agent-message");
+    if (!input) {
+      return;
+    }
+    input.value = suggestion.dataset.agentSuggestion;
+    const form = document.getElementById("agent-form");
+    if (form) {
+      form.requestSubmit();
+    }
   }
 });
 
@@ -134,7 +214,6 @@ async function boot() {
     state.user = await authApi.me();
     state.booting = false;
     render();
-    await loadOverview();
   } catch (error) {
     const message =
       error.status && error.status !== 401 ? error.message : "";

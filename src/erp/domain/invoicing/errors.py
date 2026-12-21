@@ -38,3 +38,31 @@ class DiscountExceedsLimit(InvoicingError):
 
 class InvalidDueDate(InvoicingError):
     """Invoice due date must not be before its issue date."""
+
+
+class InvalidCustomerName(InvoicingError):
+    """Customer name must be a non-empty string."""
+
+
+class InvalidCustomerTier(InvoicingError):
+    """Customer tier must be one of the supported customer levels."""
+
+
+class CustomerAlreadyExists(InvoicingError):
+    """A customer with the same name already exists in the branch."""
+
+
+class CustomerHasInvoices(InvoicingError):
+    """A customer with invoices cannot be deleted."""
+
+
+class InvoiceNotFound(InvoicingError):
+    """The invoice does not exist or is not in the caller's branch."""
+
+
+class InvoiceNotEditable(InvoicingError):
+    """Only posted invoices can be updated."""
+
+
+class InvalidInvoiceLine(InvoicingError):
+    """The invoice update does not identify a valid line to change."""

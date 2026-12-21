@@ -1,9 +1,6 @@
 import {
   DEMO_ACCOUNTS,
-  PERMISSION_LABELS,
   escapeHtml,
-  formatNumber,
-  formatRial,
 } from "./ui.js";
 
 export function renderLoading() {
@@ -41,12 +38,12 @@ export function renderLogin({ username = "", error = "", pending = false } = {})
           <p class="eyebrow eyebrow--light">دستیار تحلیل کسب‌وکار</p>
           <h1>تصمیم‌های دقیق‌تر،<br>با داده‌های شعبه شما</h1>
           <p class="brand-panel__text">
-            سامانه ERP راهکار ابری با کنترل دسترسی مبتنی بر نقش و شعبه، فقط داده‌های مجاز شما را نمایش می‌دهد.
+            سامانه ERP راهکار ابری با کنترل دسترسی مبتنی بر نقش و شعبه، فقط داده‌های مجاز شما را در اختیار دستیار هوشمند قرار می‌دهد.
           </p>
           <ul class="feature-list">
-            <li>دسترسی کنترل‌شده بر اساس نقش سازمانی</li>
-            <li>محدودسازی داده‌ها به شعبه کاربر</li>
-            <li>نشست امن با کوکی HttpOnly</li>
+            <li>گفتگو با عامل هوش مصنوعی برای گزارش‌ها و سیاست‌ها</li>
+            <li>ثبت، ویرایش و ابطال فاکتور با تعداد و تخفیف</li>
+            <li>مدیریت مشتریان با محدودسازی به شعبه کاربر</li>
           </ul>
         </div>
         <p class="brand-panel__foot">نسخه آزمایشی · داده‌های ساختگی</p>
@@ -100,54 +97,99 @@ export function renderLogin({ username = "", error = "", pending = false } = {})
     </main>`;
 }
 
-function statCard(label, value, hint, extraClass = "") {
-  return `
-    <article class="stat-card ${extraClass}">
-      <p class="stat-card__label">${escapeHtml(label)}</p>
-      <p class="stat-card__value">${escapeHtml(value)}</p>
-      <p class="stat-card__hint">${escapeHtml(hint)}</p>
-    </article>`;
-}
-
-function renderOverview(overview, overviewError) {
-  if (overview) {
-    return `
-      <div class="stats-grid">
-        ${statCard("مشتریان شعبه", formatNumber(overview.customers_count), `شعبه ${overview.branch}`)}
-        ${statCard("فاکتورهای قطعی", formatNumber(overview.posted_invoices_count), "در کل دوره")}
-        ${statCard("خدمات فعال", formatNumber(overview.active_services_count), "قابل عرضه در سامانه")}
-        ${statCard(
-          "فروش خالص ثبت‌شده",
-          formatRial(overview.net_sales_rial),
-          "کل دوره · فقط فاکتورهای قطعی",
-          "stat-card--accent",
-        )}
-      </div>`;
+function renderKnowledgeSources(sources) {
+  if (!sources.length) {
+    return "";
   }
-  if (overviewError) {
-    return `
-      <div class="alert alert--error" role="alert">
-        <span>${escapeHtml(overviewError)}</span>
-        <button type="button" class="btn btn--ghost" id="retry-overview">تلاش مجدد</button>
-      </div>`;
-  }
-  return `
-    <div class="stats-grid" aria-label="در حال بارگذاری آمار">
-      <div class="stat-card stat-card--skeleton"></div>
-      <div class="stat-card stat-card--skeleton"></div>
-      <div class="stat-card stat-card--skeleton"></div>
-      <div class="stat-card stat-card--skeleton"></div>
-    </div>`;
-}
-
-export function renderDashboard({ user, overview, overviewError }) {
-  const canManageProformas = user.permissions.includes("proformas:manage");
-  const permissions = user.permissions
-    .map((permission) => `<li>${escapeHtml(PERMISSION_LABELS[permission] || permission)}</li>`)
+  const items = sources
+    .map((source) => {
+      const validity = source.valid_from
+        ? `معتبر از ${source.valid_from}`
+        : "";
+      return `
+        <article class="knowledge-source">
+          <div class="knowledge-source__head">
+            <strong>${escapeHtml(source.document_id)}</strong>
+            <span>${escapeHtml(source.title)}</span>
+          </div>
+          ${validity ? `<p class="muted">${escapeHtml(validity)}</p>` : ""}
+          <p class="knowledge-source__content">${escapeHtml(source.body)}</p>
+          <span class="badge badge--ok">شباهت ${escapeHtml((source.score * 100).toFixed(1))}٪</span>
+        </article>`;
+    })
     .join("");
 
   return `
-    <div class="dashboard">
+    <div class="knowledge-sources">
+      <h3>منابع بازیابی‌شده از دانش سازمانی</h3>
+      <div class="knowledge-source-list">${items}</div>
+    </div>`;
+}
+
+function renderAgentMessage(message) {
+  if (message.role === "user") {
+    return `
+      <article class="agent-message agent-message--user">
+        <span class="agent-message__role">شما</span>
+        <p class="agent-message__text">${escapeHtml(message.content).replaceAll("\n", "<br>")}</p>
+      </article>`;
+  }
+  const toolCalls = (message.tool_calls || [])
+    .map(
+      (trace) => `
+        <span class="badge ${trace.ok ? "badge--ok" : "badge--muted"}" title="${escapeHtml(trace.name)}">
+          ${escapeHtml(trace.name)}${trace.ok ? "" : " · خطا"}
+        </span>`,
+    )
+    .join("");
+  return `
+    <article class="agent-message agent-message--assistant">
+      <span class="agent-message__role">دستیار</span>
+      <p class="agent-message__text">${escapeHtml(message.content).replaceAll("\n", "<br>")}</p>
+      ${toolCalls ? `<div class="agent-message__tools">${toolCalls}</div>` : ""}
+      ${renderKnowledgeSources(message.sources || [])}
+    </article>`;
+}
+
+const SUGGESTIONS = [
+  "سقف تخفیف مشتری طلایی چند درصد است؟",
+  "فروش خالص آذر ۱۴۰۵ شعبه من را گزارش کن",
+  "تعداد مشتریان فعال شعبه من را بگو",
+  "برای آریا گستر، اشتراک مالی ۵ کاربر برای ۲ ماه با ۱۰ درصد تخفیف می‌خوام",
+];
+
+export function renderChat({ user, agent = {} }) {
+  const { messages = [], error = "", pending = false } = agent;
+  const disabled = pending ? "disabled" : "";
+
+  const items = messages.map(renderAgentMessage).join("");
+  const emptyState = messages.length
+    ? ""
+    : `
+      <div class="chat-empty">
+        <p class="muted">
+          درباره سیاست‌های سازمانی، گزارش‌های فروش، مشتریان و فاکتورهای شعبه
+          <strong>${escapeHtml(user.branch)}</strong> بپرسید.
+        </p>
+        <div class="chat-suggestions">
+          ${SUGGESTIONS.map(
+            (text) => `
+              <button type="button" class="chat-suggestion" data-agent-suggestion="${escapeHtml(text)}" ${disabled}>
+                ${escapeHtml(text)}
+              </button>`,
+          ).join("")}
+        </div>
+      </div>`;
+  const typing = pending
+    ? `
+      <article class="agent-message agent-message--assistant agent-message--typing" role="status">
+        <span class="agent-message__role">دستیار</span>
+        <p class="agent-message__text">در حال بررسی و اجرای ابزارها…</p>
+      </article>`
+    : "";
+
+  return `
+    <div class="chat-shell">
       <header class="topbar">
         <div class="brand">
           <span class="brand-mark brand-mark--small">ر</span>
@@ -163,58 +205,45 @@ export function renderDashboard({ user, overview, overviewError }) {
         </div>
       </header>
 
-      <main class="content">
-        <section class="welcome">
-          <div>
-            <p class="eyebrow eyebrow--light">پنل کاربری</p>
-            <h1>خوش آمدید، ${escapeHtml(user.display_name)}</h1>
-            <p class="welcome__text">
-              دسترسی شما به داده‌های شعبه <strong>${escapeHtml(user.branch)}</strong> محدود است.
-              نقش شما: <strong>${escapeHtml(user.role_label)}</strong>.
-            </p>
-          </div>
-          <div class="welcome__tags">
-            <span class="badge badge--on-dark">${escapeHtml(user.role_label)}</span>
-            <span class="badge badge--on-dark">شعبه ${escapeHtml(user.branch)}</span>
-          </div>
+      <main class="chat-main">
+        <section class="chat-intro">
+          <p class="eyebrow">دستیار هوشمند سازمانی</p>
+          <h1>سلام، ${escapeHtml(user.display_name)}</h1>
+          <p class="muted">
+            دانش سازمانی، گزارش‌های شعبه و مدیریت مشتری/فاکتور از طریق گفتگو در اختیار شماست.
+          </p>
         </section>
 
-        <section aria-labelledby="overview-title">
-          <div class="section-head">
-            <h2 id="overview-title">نمای کلی شعبه</h2>
-            <span class="muted">کاربر ${escapeHtml(user.username)}</span>
+        <section class="chat-panel" aria-labelledby="chat-title">
+          <h2 id="chat-title" class="sr-only">گفتگو با دستیار</h2>
+          <div
+            class="chat-messages"
+            id="agent-messages"
+            role="log"
+            aria-live="polite"
+            aria-label="پیام‌های گفتگو"
+          >
+            ${emptyState}
+            ${items}
+            ${typing}
           </div>
-          ${renderOverview(overview, overviewError)}
-        </section>
 
-        <section aria-labelledby="capabilities-title">
-          <div class="section-head">
-            <h2 id="capabilities-title">قابلیت‌های نقش شما</h2>
-          </div>
-          <div class="capability-grid">
-            <article class="capability-card">
-              <span class="badge badge--ok">فعال</span>
-              <h3>گزارش‌های شعبه</h3>
-              <p>مشاهده شاخص‌ها و گزارش‌های عملکرد شعبه ${escapeHtml(user.branch)}.</p>
-            </article>
-            <article class="capability-card ${canManageProformas ? "" : "capability-card--locked"}">
-              <span class="badge ${canManageProformas ? "badge--ok" : "badge--muted"}">
-                ${canManageProformas ? "فعال" : "فقط کارشناس فروش"}
-              </span>
-              <h3>مدیریت پیش‌فاکتور</h3>
-              <p>
-                ${
-                  canManageProformas
-                    ? "ثبت و ابطال پیش‌فاکتور برای مشتریان همین شعبه."
-                    : "نقش تحلیلگر فقط مجاز به مشاهده گزارش‌ها است."
-                }
-              </p>
-            </article>
-          </div>
-          <div class="permissions-box">
-            <h3>مجوزهای فعال</h3>
-            <ul class="permission-list">${permissions}</ul>
-          </div>
+          <form id="agent-form" class="chat-form">
+            <label for="agent-message" class="sr-only">پیام شما</label>
+            <textarea
+              id="agent-message"
+              name="message"
+              rows="1"
+              maxlength="4000"
+              placeholder="پیام خود را بنویسید… مثلاً: برای آریا گستر اشتراک مالی با تعداد ۱۰ واحد ثبت کن"
+              ${disabled}
+            ></textarea>
+            <button type="submit" class="btn btn--primary" ${disabled}>
+              ${pending ? "در حال پردازش…" : "ارسال"}
+            </button>
+          </form>
+          <p class="chat-hint muted">Enter برای ارسال · Shift+Enter برای خط جدید</p>
+          ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ""}
         </section>
       </main>
     </div>`;

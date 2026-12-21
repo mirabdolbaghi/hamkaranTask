@@ -6,13 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from erp.application.identity.service import AuthService
-from erp.application.reporting.overview import GetBranchOverview
 from erp.domain.identity.models import Role, User
 from erp.infrastructure.config import Settings
 from erp.presentation.api.app import create_app
 from erp.presentation.api.dependencies import (
     get_auth_service,
-    get_branch_overview_use_case,
     get_settings,
 )
 from tests.support import (
@@ -20,7 +18,6 @@ from tests.support import (
     NOW,
     PASSWORD,
     TEHRAN,
-    FakeBranchOverviewRepository,
     FakeTokenManager,
     InMemorySessionRepository,
     InMemoryUserRepository,
@@ -129,22 +126,13 @@ def api_settings() -> Settings:
 
 
 @pytest.fixture
-def overview_repo() -> FakeBranchOverviewRepository:
-    return FakeBranchOverviewRepository()
-
-
-@pytest.fixture
 def api_app(
     api_settings: Settings,
     auth_service: AuthService,
-    overview_repo: FakeBranchOverviewRepository,
 ):
     application = create_app()
     application.dependency_overrides[get_settings] = lambda: api_settings
     application.dependency_overrides[get_auth_service] = lambda: auth_service
-    application.dependency_overrides[get_branch_overview_use_case] = (
-        lambda: GetBranchOverview(overview_repo)
-    )
     return application
 
 

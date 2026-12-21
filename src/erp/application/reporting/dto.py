@@ -51,3 +51,59 @@ class CustomerPurchaseHistoryLine:
     service_id: int
     service_name: str
     net_amount_rial: int
+
+
+@dataclass(frozen=True, slots=True)
+class NetSalesReport:
+    start_date: date
+    end_date: date
+    branch: str
+    service_id: int | None
+    net_sales_rial: int
+
+
+@dataclass(frozen=True, slots=True)
+class TopServicesReport:
+    start_date: date
+    end_date: date
+    branch: str
+    services: tuple[TopServiceSales, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OverdueReport:
+    reference_date: date
+    branch: str
+    summary: OverdueSummary
+    customers: tuple[OverdueCustomerBalance, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveCustomersReport:
+    reference_date: date
+    period_start: date
+    branch: str
+    active_customers_count: int
+    def asdict(self) -> dict:
+        d = {
+            ""
+        }
+        # Customize: drop sensitive fields, transform values, etc.
+        d.pop("password", None)
+        d["age"] = str(d["age"])  # e.g. convert to string
+        return d
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyNetSalesReport:
+    branch: str
+    comparison: MonthlyNetSalesComparison
+
+
+@dataclass(frozen=True, slots=True)
+class CustomerPurchaseHistoryReport:
+    branch: str
+    customer_name: str
+    start_date: date
+    end_date: date
+    lines: tuple[CustomerPurchaseHistoryLine, ...]

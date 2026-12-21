@@ -15,6 +15,12 @@ DEFAULT_EMBEDDING_DIMENSIONS = 768
 DEFAULT_EMBEDDING_API_BASE = "https://api.openai.com/v1"
 DEFAULT_EMBEDDING_BATCH_SIZE = 32
 DEFAULT_EMBEDDING_TIMEOUT_SECONDS = 30.0
+DEFAULT_LLM_PROVIDER = "openai"
+DEFAULT_LLM_MODEL = "gpt-4o-mini"
+DEFAULT_LLM_API_BASE = "https://api.openai.com/v1"
+DEFAULT_LLM_TIMEOUT_SECONDS = 60.0
+DEFAULT_LLM_MAX_TOOL_ROUNDS = 6
+DEFAULT_LLM_TEMPERATURE = 0.0
 
 
 def _load_env_file(path_value: str) -> dict[str, str]:
@@ -68,6 +74,13 @@ class Settings:
     embedding_api_key: str = ""
     embedding_batch_size: int = DEFAULT_EMBEDDING_BATCH_SIZE
     embedding_timeout_seconds: float = DEFAULT_EMBEDDING_TIMEOUT_SECONDS
+    llm_provider: str = DEFAULT_LLM_PROVIDER
+    llm_model: str = DEFAULT_LLM_MODEL
+    llm_api_base: str = DEFAULT_LLM_API_BASE
+    llm_api_key: str = ""
+    llm_timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS
+    llm_max_tool_rounds: int = DEFAULT_LLM_MAX_TOOL_ROUNDS
+    llm_temperature: float = DEFAULT_LLM_TEMPERATURE
 
 
 @lru_cache
@@ -96,5 +109,18 @@ def get_settings() -> Settings:
         ),
         embedding_timeout_seconds=float(
             read("EMBEDDING_TIMEOUT_SECONDS", str(DEFAULT_EMBEDDING_TIMEOUT_SECONDS))
+        ),
+        llm_provider=read("LLM_PROVIDER", DEFAULT_LLM_PROVIDER),
+        llm_model=read("LLM_MODEL", DEFAULT_LLM_MODEL),
+        llm_api_base=read("LLM_API_BASE", DEFAULT_LLM_API_BASE),
+        llm_api_key=read("LLM_API_KEY", ""),
+        llm_timeout_seconds=float(
+            read("LLM_TIMEOUT_SECONDS", str(DEFAULT_LLM_TIMEOUT_SECONDS))
+        ),
+        llm_max_tool_rounds=int(
+            read("LLM_MAX_TOOL_ROUNDS", str(DEFAULT_LLM_MAX_TOOL_ROUNDS))
+        ),
+        llm_temperature=float(
+            read("LLM_TEMPERATURE", str(DEFAULT_LLM_TEMPERATURE))
         ),
     )

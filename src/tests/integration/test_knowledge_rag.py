@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import psycopg
-from fastapi.testclient import TestClient
 
-from erp.application.knowledge.service import NO_ANSWER_MESSAGE
+from erp.application.knowledge.service import (
+    NO_ANSWER_MESSAGE,
+    AskKnowledgeBase,
+)
+from erp.domain.identity.models import Role
 from erp.infrastructure.db.knowledge import PostgresKnowledgeRepository
 from erp.infrastructure.knowledge.ingest import ingest_knowledge
-from tests.support import MSG_INVALID_SESSION, TestHashEmbedder
+from tests.support import TEHRAN, TestHashEmbedder, make_user
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parents[3] / "knowledge"
 
@@ -89,54 +93,27 @@ def test_ingest_knowledge_is_idempotent_on_counts(
     assert documents == 7
 
 
-def test_ask_knowledge_api_end_to_end(
-    api_client: TestClient,
+def test_ask_knowledge_base_use_case_returns_sources(
     db_conn: psycopg.Connection,
 ) -> None:
     ingest_knowledge(db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder())
-
-    anonymous = api_client.post(
-        "/api/assistant/ask",
-        json={"question": "سقف تخفیف مشتری طلایی چند درصد است؟"},
+    use_case = AskKnowledgeBase(
+        PostgresKnowledgeRepository(db_conn), TestHashEmbedder()
     )
-    assert anonymous.status_code == 401
-    assert anonymous.json() == {"detail": MSG_INVALID_SESSION}
+    user = make_user(1, "user1", role=Role.SALES_EXPERT, branch=TEHRAN)
 
-    login = api_client.post(
-        "/api/auth/login", json={"username": "user1", "password": "demo1-erp"}
+    result = use_case.execute(
+        user, "سقف تخفیف مشتری طلایی چند درصد است؟", top_k=3
     )
-    assert login.status_code == 200
 
-    response = api_client.post(
-        "/api/assistant/ask",
-        json={"question": "سقف تخفیف مشتری طلایی چند درصد است؟", "top_k": 3},
+    assert "بر اساس اسناد دانش سازمانی" in result.answer
+    assert "[SAL-02]" in result.answer
+    assert result.sources
+    assert result.sources[0].document_id == "SAL-02"
+    assert result.sources[0].valid_from == date(2026, 1, 1)
+
+    no_match = use_case.execute(
+        user, "دستور پخت قورمه سبزی با گوشت گوسفند"
     )
-    assert response.status_code == 200
-    body = response.json()
-    assert "بر اساس اسناد دانش سازمانی" in body["answer"]
-    assert "[SAL-02]" in body["answer"]
-    assert body["sources"]
-    assert set(body["sources"][0]) == {
-        "document_id",
-        "title",
-        "body",
-        "valid_from",
-        "score",
-    }
-    assert body["sources"][0]["document_id"] == "SAL-02"
-    assert body["sources"][0]["valid_from"] == "2026-01-01"
-
-    no_match = api_client.post(
-        "/api/assistant/ask",
-        json={"question": "دستور پخت قورمه سبزی با گوشت گوسفند"},
-    )
-    assert no_match.status_code == 200
-    assert no_match.json()["answer"] == NO_ANSWER_MESSAGE
-    assert no_match.json()["sources"] == []
-
-    status = api_client.get("/api/knowledge/status")
-    assert status.status_code == 200
-    assert status.json() == {
-        "documents_count": 7,
-        "embedding_dimensions": 768,
-    }
+    assert no_match.answer == NO_ANSWER_MESSAGE
+    assert list(no_match.sources) == []

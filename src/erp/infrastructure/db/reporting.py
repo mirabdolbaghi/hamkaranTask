@@ -315,3 +315,39 @@ class PostgresReportingRepository:
             )
             for row in rows
         ]
+
+    def get_active_customers_count(
+        self,
+        reference_date: date,
+        branch: str | None = None,
+    ) -> int:
+        """Count customers with a posted invoice in the trailing 90-day window.
+
+        The window includes the report day and the 89 days before it, matching
+        the CRM-01 policy document.
+        """
+        branch = self._resolve_branch(branch)
+        start_date = reference_date - timedelta(days=89)
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                """
+                SELECT count(DISTINCT c.id)::int AS active_customers_count
+                FROM source.customers c
+                WHERE c.branch = %(branch)s
+                  AND EXISTS (
+                      SELECT 1
+                      FROM source.invoices i
+                      WHERE i.customer_id = c.id
+                        AND i.status = 'posted'
+                        AND i.issued >= %(start_date)s
+                        AND i.issued <= %(reference_date)s
+                  )
+                """,
+                {
+                    "branch": branch,
+                    "start_date": start_date,
+                    "reference_date": reference_date,
+                },
+            ).fetchone()
+        assert row is not None
+        return row["active_customers_count"]
