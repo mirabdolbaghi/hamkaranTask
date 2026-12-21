@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 from erp.application.reporting.dto import BranchOverview
 from erp.domain.identity.models import Role, Session, User
 
-TEHRAN = "\u062a\u0647\u0631\u0627\u0646"
-ISFAHAN = "\u0627\u0635\u0641\u0647\u0627\u0646"
+TEHRAN = "تهران"
+ISFAHAN = "اصفهان"
 
 PASSWORD = "secret-pass"
 NOW = datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc)
@@ -22,6 +22,7 @@ EXPECTED_MIGRATION_VERSIONS = [
     "0002_seed_base_data",
     "0003_identity",
     "0004_knowledge_pgvector",
+    "0005_net_sales_function",
 ]
 
 MSG_INVALID_CREDENTIALS = "نام کاربری یا گذرواژه نادرست است."

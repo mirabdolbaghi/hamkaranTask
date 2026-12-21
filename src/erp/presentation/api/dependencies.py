@@ -8,14 +8,16 @@ import psycopg
 from fastapi import Depends, Request
 
 from erp.application.identity.service import AuthService
+from erp.application.invoicing.service import CreateInvoice
 from erp.application.knowledge.dto import TextEmbedder
 from erp.application.knowledge.service import AskKnowledgeBase, GetKnowledgeStatus
 from erp.application.reporting.overview import GetBranchOverview
 from erp.domain.identity.models import User
 from erp.infrastructure.config import Settings, get_settings
 from erp.infrastructure.db.connection import get_connection
+from erp.infrastructure.db.invoicing import PostgresInvoiceRepository
 from erp.infrastructure.db.knowledge import PostgresKnowledgeRepository
-from erp.infrastructure.db.reporting import PostgresBranchOverviewRepository
+from erp.infrastructure.db.reporting import PostgresReportingRepository
 from erp.infrastructure.identity.repositories import (
     PostgresSessionRepository,
     PostgresUserRepository,
@@ -66,10 +68,23 @@ def get_current_user(
     return auth.authenticate(token)
 
 
-def get_branch_overview_use_case(
+def get_reporting_repository(
     conn: psycopg.Connection = Depends(get_db_connection),
+    user: User = Depends(get_current_user),
+) -> PostgresReportingRepository:
+    return PostgresReportingRepository(conn, default_branch=user.branch)
+
+
+def get_branch_overview_use_case(
+    repository: PostgresReportingRepository = Depends(get_reporting_repository),
 ) -> GetBranchOverview:
-    return GetBranchOverview(PostgresBranchOverviewRepository(conn))
+    return GetBranchOverview(repository)
+
+
+def get_create_invoice_use_case(
+    conn: psycopg.Connection = Depends(get_db_connection),
+) -> CreateInvoice:
+    return CreateInvoice(PostgresInvoiceRepository(conn))
 
 
 def get_ask_knowledge_use_case(

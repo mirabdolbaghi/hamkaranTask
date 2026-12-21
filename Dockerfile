@@ -11,6 +11,8 @@ COPY knowledge ./knowledge
 RUN --mount=type=cache,target=/root/.cache/pip pip install .
 
 
+FROM base AS test
+
 RUN --mount=type=cache,target=/root/.cache/pip pip install ".[test]"
 
 # Run the full backend suite while the image is being built. If any test
@@ -19,13 +21,8 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install ".[test]"
 RUN python -m pytest && touch /tmp/tests-passed
 
 
-# ENV PYTHONDONTWRITEBYTECODE=1 \
-#     PYTHONUNBUFFERED=1 \
-#     HF_HOME=/home/appuser/.cache/huggingface
+FROM base AS runtime
 
-# RUN useradd --create-home --uid 10001 appuser \
-#     && mkdir -p /home/appuser/.cache/huggingface \
-#     && chown -R appuser:appuser /home/appuser
 
 # This marker makes the runtime image depend on the test stage, so every
 # build of the final image runs the test suite first.
