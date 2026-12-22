@@ -242,25 +242,20 @@ def build_tool_definitions() -> list[ToolDefinition]:
     return [
         _tool(
             "search_knowledge_base",
-            "Search the organization's policy and reporting"
-            "knowledge base. Use this for policy reporting rules, discount limits, "
-            "definitions of reports, and operating procedures. Always cite "
+            "Search the organization's policy and reports"
+            "Use this for policy reporting rules, discount rules "
+            "definitions of reports "
             "the returned document ids.",
             {
                 "question": {"type": "string", "description": "Search question"},
                 "top_k": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 10,
+                    "maximum": 1,
                     "description": "Number of documents to retrieve",
                 },
             },
             ["question"],
-        ),
-        _tool(
-            "get_branch_overview",
-            "Get the dashboard overview for the authenticated user's branch.",
-            {},
         ),
         _tool(
             "get_net_sales",
@@ -293,8 +288,7 @@ def build_tool_definitions() -> list[ToolDefinition]:
         ),
         _tool(
             "get_active_customers",
-            "Count active customers in the user's branch as of a reference "
-            "date using the 90-day posted-invoice definition.",
+            "first use knowledge base to find defenition of active customer in documents",
             {"reference_date": _DATE_PROP},
             ["reference_date"],
         ),
@@ -322,38 +316,6 @@ def build_tool_definitions() -> list[ToolDefinition]:
                 "search": {"type": "string"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 200},
             },
-        ),
-        _tool(
-            "get_customer",
-            "Get a single customer by id from the user's branch.",
-            {"customer_id": {"type": "integer", "minimum": 1}},
-            ["customer_id"],
-        ),
-        _tool(
-            "create_customer",
-            "Create a customer in the authenticated user's branch.",
-            {
-                "name": {"type": "string"},
-                "tier": {"type": "string", "enum": ["gold", "standard"]},
-            },
-            ["name"],
-        ),
-        _tool(
-            "update_customer",
-            "Update a customer's name or tier in the user's branch.",
-            {
-                "customer_id": {"type": "integer", "minimum": 1},
-                "name": {"type": "string"},
-                "tier": {"type": "string", "enum": ["gold", "standard"]},
-            },
-            ["customer_id"],
-        ),
-        _tool(
-            "delete_customer",
-            "Delete a customer from the user's branch. Fails when the customer "
-            "has invoices.",
-            {"customer_id": {"type": "integer", "minimum": 1}},
-            ["customer_id"],
         ),
         _tool(
             "list_invoices",
@@ -443,10 +405,6 @@ class AssistantToolkit:
         )
 
         self._list_customers = ListCustomers(invoicing_repository)
-        self._get_customer = GetCustomer(invoicing_repository)
-        self._create_customer = CreateCustomer(invoicing_repository)
-        self._update_customer = UpdateCustomer(invoicing_repository)
-        self._delete_customer = DeleteCustomer(invoicing_repository)
         self._create_invoice = CreateInvoice(invoicing_repository, clock=clock)
         self._list_invoices = ListInvoices(invoicing_repository)
         self._get_invoice = GetInvoice(invoicing_repository)
@@ -469,10 +427,6 @@ class AssistantToolkit:
             "compare_monthly_net_sales": self._compare_monthly_net_sales,
             "get_customer_purchase_history": self._get_customer_purchase_history,
             "list_customers": self._list_customers_tool,
-            "get_customer": self._get_customer_tool,
-            "create_customer": self._create_customer_tool,
-            "update_customer": self._update_customer_tool,
-            "delete_customer": self._delete_customer_tool,
             "list_invoices": self._list_invoices_tool,
             "get_invoice": self._get_invoice_tool,
             "create_invoice": self._create_invoice_tool,
@@ -566,7 +520,7 @@ class AssistantToolkit:
         self, args: dict[str, Any]
     ) -> tuple[Any, tuple[KnowledgeSearchHit, ...]]:
         question = _require_str(args, "question")
-        top_k = _optional_int(args, "top_k") or 3
+        top_k = _optional_int(args, "top_k") or 1
         answer = self._ask_knowledge.execute(
             self._user, question, top_k=top_k
         )
@@ -659,37 +613,6 @@ class AssistantToolkit:
             "total_count": len(customers),
             "truncated": len(customers) > limit,
         }, ()
-
-    def _get_customer_tool(self, args: dict[str, Any]) -> tuple[Any, tuple[KnowledgeSearchHit, ...]]:
-        return self._get_customer.execute(
-            self._user, _require_int(args, "customer_id")
-        ), ()
-
-    def _create_customer_tool(self, args: dict[str, Any]) -> tuple[Any, tuple[KnowledgeSearchHit, ...]]:
-        customer = self._create_customer.execute(
-            self._user,
-            CreateCustomerCommand(
-                name=_require_str(args, "name"),
-                tier=_optional_str(args, "tier") or "standard",
-            ),
-        )
-        return customer, ()
-
-    def _update_customer_tool(self, args: dict[str, Any]) -> tuple[Any, tuple[KnowledgeSearchHit, ...]]:
-        customer = self._update_customer.execute(
-            self._user,
-            UpdateCustomerCommand(
-                customer_id=_require_int(args, "customer_id"),
-                name=_optional_str(args, "name"),
-                tier=_optional_str(args, "tier"),
-            ),
-        )
-        return customer, ()
-
-    def _delete_customer_tool(self, args: dict[str, Any]) -> tuple[Any, tuple[KnowledgeSearchHit, ...]]:
-        customer_id = _require_int(args, "customer_id")
-        self._delete_customer.execute(self._user, customer_id)
-        return {"deleted": True, "customer_id": customer_id}, ()
 
     # ------------------------------------------------------------------
     # Invoice CRUD

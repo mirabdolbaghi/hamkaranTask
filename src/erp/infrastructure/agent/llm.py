@@ -6,7 +6,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-import httpx
+import requests
 
 from erp.application.agent.dto import (
     AssistantTurn,
@@ -28,13 +28,14 @@ class OpenAICompatibleChatModel:
         api_key: str = "",
         timeout_seconds: float = 60.0,
         temperature: float = 0.0,
-        client: httpx.Client | None = None,
+        client: requests.Session | None = None,
     ) -> None:
         self._model = model.strip()
         self._api_base = api_base.rstrip("/")
         self._api_key = api_key.strip()
         self._temperature = temperature
-        self._client = client or httpx.Client(timeout=timeout_seconds)
+        self._timeout = timeout_seconds
+        self._client = client or requests.Session()
         self._owns_client = client is None
 
     @property
@@ -78,7 +79,7 @@ class OpenAICompatibleChatModel:
         response = self._post(payload)
         try:
             response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
+        except requests.HTTPError as exc:
             detail = exc.response.text[:500]
             raise RuntimeError(
                 f"LLM API request failed with {exc.response.status_code}: {detail}"
@@ -140,7 +141,7 @@ class OpenAICompatibleChatModel:
             )
         return AssistantTurn(content=content_text, tool_calls=tuple(tool_calls))
 
-    def _post(self, payload: dict[str, Any]) -> httpx.Response:
+    def _post(self, payload: dict[str, Any]) -> requests.Response:
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
@@ -148,6 +149,7 @@ class OpenAICompatibleChatModel:
             f"{self._api_base}/chat/completions",
             json=payload,
             headers=headers,
+            timeout=self._timeout,
         )
 
 

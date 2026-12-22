@@ -10,7 +10,7 @@ CREATE TABLE knowledge.documents (
     title text NOT NULL,
     valid_from date,
     body text NOT NULL,
-    embedding vector(768) NOT NULL,
+    embedding vector(1536) NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 

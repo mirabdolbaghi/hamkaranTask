@@ -53,8 +53,18 @@ class IngestKnowledge:
     def __init__(self, repository: KnowledgeRepository, embedder: TextEmbedder) -> None:
         self._repository = repository
         self._embedder = embedder
+        
+    def remove_exists_documents(self, documents: Sequence[ParsedKnowledgeDocument]) -> Sequence[ParsedKnowledgeDocument]:
+        for i , doc in enumerate(documents,start=0):
+            if self._repository.search_one(document_id = doc.document_id):
+                del documents[i]
+        return documents
+
 
     def execute(self, documents: Sequence[ParsedKnowledgeDocument]) -> IngestResult:
+        # documents = self.remove_exists_documents(documents)
+        if len(documents) == 0:
+            return IngestResult(0)
         vectors = _embed_documents(self._embedder, [document.body for document in documents])
         embedded = [
             EmbeddedKnowledgeDocument(
@@ -66,7 +76,7 @@ class IngestKnowledge:
             )
             for document, vector in zip(documents, vectors, strict=True)
         ]
-        return self._repository.replace_documents(embedded)
+        return self._repository.add_documents(embedded)
 
 
 class AskKnowledgeBase:

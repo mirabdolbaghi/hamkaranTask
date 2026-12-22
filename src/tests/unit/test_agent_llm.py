@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
-import httpx
 import pytest
+import requests
 
 from erp.application.agent.dto import ChatMessage, ToolDefinition
 from erp.infrastructure.agent.llm import (
@@ -24,12 +25,53 @@ def _settings(**overrides: object) -> Settings:
     return Settings(**values)  # type: ignore[arg-type]
 
 
-def test_chat_model_sends_tools_and_parses_tool_calls() -> None:
-    requests: list[httpx.Request] = []
+def _response(
+    status_code: int,
+    *,
+    json: object | None = None,
+    text: str | None = None,
+) -> requests.Response:
+    response = requests.Response()
+    response.status_code = status_code
+    response.reason = ""
+    response.encoding = "utf-8"
+    if json is not None:
+        response._content = _json_bytes(json)
+        response.headers["Content-Type"] = "application/json"
+    elif text is not None:
+        response._content = text.encode("utf-8")
+    else:
+        response._content = b""
+    return response
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return httpx.Response(
+
+def _json_bytes(value: object) -> bytes:
+    return json.dumps(value).encode("utf-8")
+
+
+def _session(
+    handler: Callable[[requests.PreparedRequest], requests.Response],
+) -> requests.Session:
+    session = requests.Session()
+
+    def request(method: str, url: str, **kwargs: object) -> requests.Response:
+        kwargs.pop("timeout", None)
+        prepared = session.prepare_request(requests.Request(method, url, **kwargs))
+        response = handler(prepared)
+        response.request = prepared
+        response.url = prepared.url
+        return response
+
+    session.request = request  # type: ignore[method-assign]
+    return session
+
+
+def test_chat_model_sends_tools_and_parses_tool_calls() -> None:
+    sent_requests: list[requests.PreparedRequest] = []
+
+    def handler(request: requests.PreparedRequest) -> requests.Response:
+        sent_requests.append(request)
+        return _response(
             200,
             json={
                 "choices": [
@@ -53,7 +95,7 @@ def test_chat_model_sends_tools_and_parses_tool_calls() -> None:
             },
         )
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = _session(handler)
     model = OpenAICompatibleChatModel(
         "gpt-test",
         api_base="https://api.example.com/v1/",
@@ -77,9 +119,9 @@ def test_chat_model_sends_tools_and_parses_tool_calls() -> None:
     assert turn.tool_calls[0].name == "search_knowledge_base"
     assert turn.tool_calls[0].arguments == {"question": "تخفیف"}
     assert turn.tool_calls[0].id == "call_1"
-    payload = json.loads(requests[0].content)
-    assert str(requests[0].url) == "https://api.example.com/v1/chat/completions"
-    assert requests[0].headers["Authorization"] == "Bearer secret"
+    payload = json.loads(sent_requests[0].body)
+    assert str(sent_requests[0].url) == "https://api.example.com/v1/chat/completions"
+    assert sent_requests[0].headers["Authorization"] == "Bearer secret"
     assert payload["model"] == "gpt-test"
     assert payload["temperature"] == 0.2
     assert payload["tool_choice"] == "auto"
@@ -87,10 +129,10 @@ def test_chat_model_sends_tools_and_parses_tool_calls() -> None:
 
 
 def test_chat_model_reports_api_errors_and_invalid_arguments() -> None:
-    def error_handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(500, text="boom")
+    def error_handler(request: requests.PreparedRequest) -> requests.Response:
+        return _response(500, text="boom")
 
-    client = httpx.Client(transport=httpx.MockTransport(error_handler))
+    client = _session(error_handler)
     model = OpenAICompatibleChatModel(
         "gpt-test",
         api_base="https://api.example.com/v1",
@@ -99,8 +141,8 @@ def test_chat_model_reports_api_errors_and_invalid_arguments() -> None:
     with pytest.raises(RuntimeError, match="500"):
         model.complete([ChatMessage(role="user", content="x")], [])
 
-    def invalid_args_handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
+    def invalid_args_handler(request: requests.PreparedRequest) -> requests.Response:
+        return _response(
             200,
             json={
                 "choices": [
@@ -121,7 +163,7 @@ def test_chat_model_reports_api_errors_and_invalid_arguments() -> None:
             },
         )
 
-    bad_client = httpx.Client(transport=httpx.MockTransport(invalid_args_handler))
+    bad_client = _session(invalid_args_handler)
     bad_model = OpenAICompatibleChatModel(
         "gpt-test",
         api_base="https://api.example.com/v1",

@@ -235,7 +235,7 @@ export function renderChat({ user, agent = {} }) {
               name="message"
               rows="1"
               maxlength="4000"
-              placeholder="پیام خود را بنویسید… مثلاً: برای آریا گستر اشتراک مالی با تعداد ۱۰ واحد ثبت کن"
+              placeholder="پیام خود را بنویسید…"
               ${disabled}
             ></textarea>
             <button type="submit" class="btn btn--primary" ${disabled}>

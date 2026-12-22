@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-import httpx
+import requests
 
 from erp.application.knowledge.dto import TextEmbedder
 from erp.infrastructure.config import Settings
@@ -53,7 +53,7 @@ class OpenAICompatibleEmbedder(TextEmbedder):
         dimensions: int ,
         batch_size: int = 32,
         timeout_seconds: float = 30.0,
-        client: httpx.Client | None = None,
+        client: requests.Session | None = None,
     ) -> None:
         if dimensions <= 0:
             raise ValueError("dimensions must be positive")
@@ -64,7 +64,8 @@ class OpenAICompatibleEmbedder(TextEmbedder):
         self._api_key = api_key.strip()
         self._dimensions = dimensions
         self._batch_size = batch_size
-        self._client = client or httpx.Client(timeout=timeout_seconds)
+        self._timeout = timeout_seconds
+        self._client = client or requests.Session()
         self._owns_client = client is None
 
     @property
@@ -116,7 +117,7 @@ class OpenAICompatibleEmbedder(TextEmbedder):
 
         try:
             response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
+        except requests.HTTPError as exc:
             detail = exc.response.text[:500]
             raise RuntimeError(
                 f"embedding API request failed with {exc.response.status_code}: {detail}"
@@ -144,7 +145,7 @@ class OpenAICompatibleEmbedder(TextEmbedder):
             _validate_dimensions(vector, self._dimensions, self._model)
         return vectors
 
-    def _post(self, payload: dict[str, Any]) -> httpx.Response:
+    def _post(self, payload: dict[str, Any]) -> requests.Response:
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
@@ -152,6 +153,7 @@ class OpenAICompatibleEmbedder(TextEmbedder):
             f"{self._api_base}/embeddings",
             json=payload,
             headers=headers,
+            timeout=self._timeout,
         )
 
 

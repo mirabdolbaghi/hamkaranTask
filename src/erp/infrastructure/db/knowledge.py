@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-
+from datetime import date
 import psycopg
 from psycopg.rows import dict_row
 
@@ -24,7 +24,7 @@ class PostgresKnowledgeRepository:
     def __init__(self, conn: psycopg.Connection) -> None:
         self._conn = conn
 
-    def replace_documents(
+    def add_documents(
         self, documents: list[EmbeddedKnowledgeDocument]
     ) -> IngestResult:
         with self._conn.transaction():
@@ -82,6 +82,29 @@ class PostgresKnowledgeRepository:
             for row in rows
         ]
 
+    def search_one(self,document_id:str = None,valid_from: date = None):
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT * FROM knowledge.documents
+                WHERE (%(document_id)s::text IS NULL OR document_id = %(document_id)s::text)
+                AND (%(valid_from)s::date IS NULL OR valid_from = %(valid_from)s::date)
+                """,
+                {"document_id": document_id, "valid_from": valid_from},
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            return EmbeddedKnowledgeDocument(
+                    document_id=row["document_id"],
+                    title=row["title"],
+                    body=row["body"],
+                    valid_from=row["valid_from"],
+                    embedding=row["embedding"],
+                )
+                
+            
+    
     def stats(self) -> int:
         with self._conn.cursor(row_factory=dict_row) as cur:
             cur.execute("SELECT count(*)::int AS documents_count FROM knowledge.documents")
