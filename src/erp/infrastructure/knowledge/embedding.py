@@ -4,12 +4,16 @@
 ``/v1/embeddings`` contract, including OpenAI itself, Azure OpenAI gateways,
 Ollama, vLLM and other OpenAI-compatible providers.
 
-Returned vectors are L2-normalized 768-dimensional vectors so they can share
+Returned vectors are L2-normalized 1536-dimensional vectors so they can share
 the pgvector column and HNSW index.
 """
 
 from __future__ import annotations
 
+import hashlib
+import math
+import re
+import unicodedata
 from collections.abc import Sequence
 from typing import Any
 
@@ -39,6 +43,94 @@ def _validate_dimensions(vector: Sequence[float], expected: int, source: str) ->
             f"EMBEDDING_DIMENSIONS is {expected}. Use a model with {expected} "
             "dimensions or create a migration for a different vector size."
         )
+
+
+class HashTextEmbedder(TextEmbedder):
+    """Deterministic offline embedder for tests and the isolated test environment.
+
+    Produces the same kind of L2-normalized, fixed-size vectors as the API
+    adapter without making network calls. Token feature hashing keeps the
+    semantic expectations of the knowledge fixtures while letting the test
+    environment start and run without an embedding API key.
+    """
+
+    _token = re.compile(r"[^\W_]+", re.UNICODE)
+    _stopwords = frozenset(
+        {
+            "و",
+            "در",
+            "به",
+            "از",
+            "که",
+            "این",
+            "را",
+            "با",
+            "برای",
+            "است",
+            "هست",
+            "بود",
+            "شد",
+            "می",
+            "نمی",
+            "تا",
+            "بر",
+            "هم",
+            "یا",
+            "اگر",
+            "اما",
+            "هر",
+            "چه",
+            "چی",
+            "کدام",
+            "چند",
+            "آیا",
+            "شده",
+            "بوده",
+            "دارد",
+            "دارند",
+            "خود",
+            "آن",
+            "یک",
+            "نه",
+        }
+    )
+
+    def __init__(self, dimensions: int = 1536) -> None:
+        if dimensions <= 0:
+            raise ValueError("dimensions must be positive")
+        self._dimensions = dimensions
+
+    @property
+    def dimensions(self) -> int:
+        return self._dimensions
+
+    def _normalize(self, text: str) -> str:
+        value = unicodedata.normalize("NFKC", text).replace("\u200c", " ")
+        return re.sub(r"\s+", " ", value).strip().lower()
+
+    def _tokens(self, text: str) -> list[str]:
+        return [
+            token
+            for token in self._token.findall(self._normalize(text))
+            if token not in self._stopwords
+        ]
+
+    def embed(self, text: str) -> list[float]:
+        return self.embed_query(text)
+
+    def embed_query(self, text: str) -> list[float]:
+        vector = [0.0] * self._dimensions
+        for token in self._tokens(text):
+            digest = hashlib.blake2b(token.encode("utf-8"), digest_size=8).digest()
+            value = int.from_bytes(digest, "big")
+            vector[value % self._dimensions] += 1.0 if (value >> 63) == 0 else -1.0
+        norm = math.sqrt(sum(value * value for value in vector))
+        if norm == 0.0:
+            return vector
+        return [value / norm for value in vector]
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        return [self.embed_query(text) for text in texts]
 
 
 class OpenAICompatibleEmbedder(TextEmbedder):
@@ -169,7 +261,9 @@ def create_text_embedder(settings: Settings) -> TextEmbedder:
             batch_size=settings.embedding_batch_size,
             timeout_seconds=settings.embedding_timeout_seconds,
         )
+    if provider in {"hash", "mock", "offline"}:
+        return HashTextEmbedder(dimensions=settings.embedding_dimensions)
     raise ValueError(
         f"unsupported EMBEDDING_PROVIDER {settings.embedding_provider!r}; "
-        "expected 'openai'"
+        "expected 'openai' or 'hash'"
     )

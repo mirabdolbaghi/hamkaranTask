@@ -8,6 +8,7 @@ import psycopg
 from fastapi import Depends, Request
 
 from erp.application.agent.dto import ChatModel
+from erp.application.agent.prompt import GetAgentPrompt, UpdateAgentPrompt
 from erp.application.agent.service import RunAssistantAgent
 from erp.application.agent.tools import AssistantToolkit
 from erp.application.identity.service import AuthService
@@ -16,6 +17,7 @@ from erp.application.knowledge.service import AskKnowledgeBase
 from erp.domain.identity.models import User
 from erp.infrastructure.agent.llm import create_chat_model
 from erp.infrastructure.config import Settings, get_settings
+from erp.infrastructure.db.agent import PostgresAgentPromptRepository
 from erp.infrastructure.db.connection import get_connection
 from erp.infrastructure.db.invoicing import PostgresInvoiceRepository
 from erp.infrastructure.db.knowledge import PostgresKnowledgeRepository
@@ -108,4 +110,17 @@ def get_assistant_agent_use_case(
         chat_model,
         toolkit,
         max_tool_rounds=settings.llm_max_tool_rounds,
+        agent_prompt_repository=PostgresAgentPromptRepository(conn),
     )
+
+
+def get_agent_prompt_reader(
+    conn: psycopg.Connection = Depends(get_db_connection),
+) -> GetAgentPrompt:
+    return GetAgentPrompt(PostgresAgentPromptRepository(conn))
+
+
+def get_agent_prompt_updater(
+    conn: psycopg.Connection = Depends(get_db_connection),
+) -> UpdateAgentPrompt:
+    return UpdateAgentPrompt(PostgresAgentPromptRepository(conn))

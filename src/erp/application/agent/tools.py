@@ -18,20 +18,14 @@ from typing import Any
 
 from erp.application.agent.dto import ToolDefinition, ToolExecution
 from erp.application.invoicing.crud import (
-    CreateCustomer,
-    DeleteCustomer,
-    GetCustomer,
     GetInvoice,
     ListCustomers,
     ListInvoices,
-    UpdateCustomer,
     UpdateInvoice,
     VoidInvoice,
 )
 from erp.application.invoicing.dto import (
-    CreateCustomerCommand,
     CreateInvoiceCommand,
-    UpdateCustomerCommand,
     UpdateInvoiceCommand,
 )
 from erp.application.invoicing.ports import InvoicingRepository
@@ -183,8 +177,6 @@ def _format_tool_error(exc: Exception) -> str:
         return "permission denied for this operation"
     if isinstance(exc, invoicing_errors.CustomerNotFound):
         return "customer not found in your branch"
-    if isinstance(exc, invoicing_errors.CustomerAlreadyExists):
-        return "a customer with this name already exists in your branch"
     if isinstance(exc, invoicing_errors.CustomerHasInvoices):
         return "customer has invoices and cannot be deleted"
     if isinstance(exc, invoicing_errors.ServiceNotFound):
@@ -206,10 +198,6 @@ def _format_tool_error(exc: Exception) -> str:
         return "invoice not found in your branch"
     if isinstance(exc, invoicing_errors.InvoiceNotEditable):
         return "only posted invoices can be edited"
-    if isinstance(exc, invoicing_errors.InvalidCustomerName):
-        return "customer name must not be empty"
-    if isinstance(exc, invoicing_errors.InvalidCustomerTier):
-        return "customer tier must be gold or standard"
     return str(exc) or exc.__class__.__name__
 
 
@@ -288,7 +276,7 @@ def build_tool_definitions() -> list[ToolDefinition]:
         ),
         _tool(
             "get_active_customers",
-            "first use knowledge base to find defenition of active customer in documents",
+            "First, use the knowledge base to determine exactly how many days in the documentation; this number of days must be specified. Payment status and customer tier are not factors in this definition.",
             {"reference_date": _DATE_PROP},
             ["reference_date"],
         ),
@@ -374,6 +362,17 @@ def build_tool_definitions() -> list[ToolDefinition]:
             {"invoice_id": {"type": "integer", "minimum": 1}},
             ["invoice_id"],
         ),
+        _tool(
+            "convert_rial_to_toman",
+            "Convert an amount in Rials to Tomans using 1 Toman = 10 Rials.",
+            {
+                "amount_rial": {
+                    "type": "integer",
+                    "description": "Amount in Rials to convert",
+                }
+            },
+            ["amount_rial"],
+        ),
     ]
 
 
@@ -432,6 +431,7 @@ class AssistantToolkit:
             "create_invoice": self._create_invoice_tool,
             "update_invoice": self._update_invoice_tool,
             "delete_invoice": self._delete_invoice_tool,
+            "convert_rial_to_toman": self._convert_rial_to_toman,
         }
         started_at = time.perf_counter()
         logger.info(
@@ -512,6 +512,23 @@ class AssistantToolkit:
             data=jsonable,
             sources=sources,
         )
+
+    # ------------------------------------------------------------------
+    # Utilities
+    # ------------------------------------------------------------------
+    def _convert_rial_to_toman(
+        self, args: dict[str, Any]
+    ) -> tuple[Any, tuple[KnowledgeSearchHit, ...]]:
+        amount_rial = _require_int(args, "amount_rial")
+        amount_toman: int | float
+        if amount_rial % 10 == 0:
+            amount_toman = amount_rial // 10
+        else:
+            amount_toman = amount_rial / 10
+        return {
+            "amount_rial": amount_rial,
+            "amount_toman": amount_toman,
+        }, ()
 
     # ------------------------------------------------------------------
     # Knowledge

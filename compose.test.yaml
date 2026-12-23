@@ -1,0 +1,73 @@
+name: erp-test
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: erp_test
+      POSTGRES_PASSWORD: test_demo
+      POSTGRES_DB: erp_test
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "erp_test", "-d", "erp_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    env_file:
+      - .env.test
+    ports:
+      - "127.0.0.1:8002:8000"
+    volumes:
+      - ./src:/src
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8082:80"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      target: test
+    env_file:
+      - .env.test
+    environment:
+      TEST_DATABASE_URL: postgresql://erp_test:test_demo@db:5432/erp_test
+    volumes:
+      - ./src:/app/src
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["tests"]
+    command: ["python", "-m", "pytest"]
+
+volumes:
+  test_data:

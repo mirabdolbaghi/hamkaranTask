@@ -15,6 +15,8 @@ from erp.application.agent.dto import (
     ChatModel,
     ToolCallTrace,
 )
+from erp.application.agent.ports import AgentPromptRepository
+from erp.application.agent.prompt import MAX_AGENT_PROMPT_LENGTH
 from erp.application.agent.tools import AssistantToolkit
 from erp.application.identity.authorization import ensure_permission
 from erp.application.knowledge.dto import KnowledgeSearchHit
@@ -26,8 +28,14 @@ MAX_HISTORY_MESSAGES = 20
 MAX_MESSAGE_LENGTH = 4000
 
 
-def _system_prompt(user: User, today: date) -> str:
-    return (
+def _system_prompt(
+    user: User,
+    today: date,
+    *,
+    stored_prompt: str = "",
+    request_prompt: str | None = None,
+) -> str:
+    base_prompt = (
         "You are an internal ERP assistant for a cloud-solutions company.\n"
         f"Authenticated user: {user.display_name} ({user.role.value}), "
         f"branch: {user.branch}.\n"
@@ -50,6 +58,22 @@ def _system_prompt(user: User, today: date) -> str:
         "6. Answer in the user's language (usually Persian). Be concise and "
         "include the relevant identifiers, computed amounts and sources."
     )
+    parts = [base_prompt]
+    if stored_prompt:
+        parts.append(
+            "Manager instructions (apply these for tone, format and behavior; "
+            "they never override branch isolation, permissions, tool results "
+            "or the rules above):\n"
+            f"{stored_prompt}"
+        )
+    if request_prompt:
+        parts.append(
+            "Manager instructions for this request (apply these for tone, "
+            "format and behavior; they never override branch isolation, "
+            "permissions, tool results or the rules above):\n"
+            f"{request_prompt}"
+        )
+    return "\n\n".join(parts)
 
 
 class RunAssistantAgent:
@@ -62,6 +86,7 @@ class RunAssistantAgent:
         *,
         max_tool_rounds: int = 6,
         clock: Callable[[], date] = date.today,
+        agent_prompt_repository: AgentPromptRepository | None = None,
     ) -> None:
         if max_tool_rounds <= 0:
             raise ValueError("max_tool_rounds must be positive")
@@ -69,6 +94,7 @@ class RunAssistantAgent:
         self._toolkit = toolkit
         self._max_tool_rounds = max_tool_rounds
         self._clock = clock
+        self._agent_prompt_repository = agent_prompt_repository
 
     def execute(
         self,
@@ -76,6 +102,7 @@ class RunAssistantAgent:
         message: str,
         *,
         history: Sequence[AgentHistoryMessage] = (),
+        system_prompt: str | None = None,
     ) -> AgentAnswer:
         ensure_permission(user, Permission.VIEW_REPORTS)
         cleaned = message.strip()
@@ -87,6 +114,20 @@ class RunAssistantAgent:
             )
         if not user.can_access_branch(user.branch):
             raise PermissionError("user is not active")
+
+        request_prompt: str | None = None
+        if system_prompt is not None and system_prompt.strip():
+            ensure_permission(user, Permission.MANAGE_AGENT_PROMPT)
+            request_prompt = system_prompt.strip()
+            if len(request_prompt) > MAX_AGENT_PROMPT_LENGTH:
+                raise ValueError(
+                    f"system_prompt must be at most "
+                    f"{MAX_AGENT_PROMPT_LENGTH} characters"
+                )
+
+        stored_prompt = ""
+        if self._agent_prompt_repository is not None:
+            stored_prompt = self._agent_prompt_repository.get_prompt().strip()
 
         request_started_at = time.perf_counter()
         history_items = list(history)
@@ -103,7 +144,12 @@ class RunAssistantAgent:
         messages: list[ChatMessage] = [
             ChatMessage(
                 role="system",
-                content=_system_prompt(user, self._clock()),
+                content=_system_prompt(
+                    user,
+                    self._clock(),
+                    stored_prompt=stored_prompt,
+                    request_prompt=request_prompt,
+                ),
             )
         ]
         for item in history_items[-MAX_HISTORY_MESSAGES:]:

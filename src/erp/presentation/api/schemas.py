@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 from erp.application.agent.dto import AgentAnswer, AgentHistoryMessage
 from erp.application.knowledge.dto import KnowledgeSearchHit
@@ -65,12 +65,47 @@ class AgentAskRequest(BaseModel):
     history: list[AgentHistoryMessageRequest] = Field(
         default_factory=list, max_length=20
     )
+    system_prompt: str | None = Field(
+        default=None,
+        max_length=4000,
+        validation_alias=AliasChoices(
+            "system_prompt",
+            "custom_prompt",
+            "manager_prompt",
+            "instructions",
+            "custom_instructions",
+            "manager_instructions",
+            "prompt",
+        ),
+        description=(
+            "Optional manager-only instructions injected into the agent "
+            "system prompt for this request"
+        ),
+    )
 
     def history_dto(self) -> list[AgentHistoryMessage]:
         return [
             AgentHistoryMessage(role=item.role, content=item.content)
             for item in self.history
         ]
+
+
+class AgentPromptRequest(BaseModel):
+    prompt: str = Field(
+        default="",
+        max_length=4000,
+        validation_alias=AliasChoices(
+            "prompt",
+            "system_prompt",
+            "custom_prompt",
+            "manager_prompt",
+            "instructions",
+        ),
+    )
+
+
+class AgentPromptResponse(BaseModel):
+    prompt: str
 
 
 class AgentToolCallResponse(BaseModel):

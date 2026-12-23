@@ -49,20 +49,23 @@ class ChatModel(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class ToolExecution:
+class ToolOutcome:
+    """Common invocation metadata for executed and traced tool calls."""
+
     name: str
     arguments: dict[str, Any]
     ok: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ToolExecution(ToolOutcome):
     content: str
     data: Any = None
     sources: tuple[KnowledgeSearchHit, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
-class ToolCallTrace:
-    name: str
-    arguments: dict[str, Any]
-    ok: bool
+class ToolCallTrace(ToolOutcome):
     result: Any
 
 

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 
 @dataclass(frozen=True, slots=True)
-class CreateInvoiceCommand:
+class InvoiceCommand:
+    """Shared optional fields for creating and updating an invoice."""
+
     customer_id: int | None = None
     service_id: int | None = None
     quantity: int = 0
@@ -13,6 +15,11 @@ class CreateInvoiceCommand:
     service_name: str | None = None
     discount_pct: int = 0
     due_date: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CreateInvoiceCommand(InvoiceCommand):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,31 +36,13 @@ class CreatedInvoice:
     status: str
     issued: date
     due: date
-    
-
-@dataclass(frozen=True, slots=True)
-class CreateCustomerCommand:
-    name: str
-    tier: str = "standard"
 
 
 @dataclass(frozen=True, slots=True)
-class UpdateCustomerCommand:
-    customer_id: int
-    name: str | None = None
-    tier: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class UpdateInvoiceCommand:
-    invoice_id: int
-    customer_id: int | None = None
-    customer_name: str | None = None
-    service_id: int | None = None
-    service_name: str | None = None
+class UpdateInvoiceCommand(InvoiceCommand):
+    invoice_id: int = field(kw_only=True)
     quantity: int | None = None
     discount_pct: int | None = None
-    due_date: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +56,9 @@ class InvoiceLine:
 
 
 @dataclass(frozen=True, slots=True)
-class InvoiceSummary:
+class InvoiceRecord:
+    """Common header fields for listed and detailed invoices."""
+
     id: int
     customer_id: int
     customer_name: str
@@ -75,16 +66,13 @@ class InvoiceSummary:
     issued: date
     due: date
     total_rial: int
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceSummary(InvoiceRecord):
     lines_count: int
 
 
 @dataclass(frozen=True, slots=True)
-class InvoiceDetails:
-    id: int
-    customer_id: int
-    customer_name: str
-    status: str
-    issued: date
-    due: date
-    total_rial: int
+class InvoiceDetails(InvoiceRecord):
     lines: tuple[InvoiceLine, ...] = ()

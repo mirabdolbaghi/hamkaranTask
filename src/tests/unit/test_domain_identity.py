@@ -24,6 +24,26 @@ def test_analyst_has_report_access_only() -> None:
     assert user.permissions == frozenset({Permission.VIEW_REPORTS})
     assert user.has_permission(Permission.VIEW_REPORTS)
     assert not user.has_permission(Permission.MANAGE_PROFORMAS)
+    assert not user.has_permission(Permission.MANAGE_AGENT_PROMPT)
+
+
+def test_manager_can_manage_proformas_and_agent_prompt() -> None:
+    user = make_user(role=Role.MANAGER)
+    assert user.permissions == frozenset(
+        {
+            Permission.VIEW_REPORTS,
+            Permission.MANAGE_PROFORMAS,
+            Permission.MANAGE_AGENT_PROMPT,
+        }
+    )
+    assert user.has_permission(Permission.MANAGE_AGENT_PROMPT)
+    assert user.has_permission(Permission.MANAGE_PROFORMAS)
+    assert user.has_permission(Permission.VIEW_REPORTS)
+
+
+def test_sales_expert_cannot_manage_agent_prompt() -> None:
+    user = make_user(role=Role.SALES_EXPERT)
+    assert not user.has_permission(Permission.MANAGE_AGENT_PROMPT)
 
 
 def test_inactive_user_has_no_permissions_or_branch_access() -> None:
@@ -31,6 +51,7 @@ def test_inactive_user_has_no_permissions_or_branch_access() -> None:
     assert user.permissions == frozenset()
     assert not user.has_permission(Permission.VIEW_REPORTS)
     assert not user.has_permission(Permission.MANAGE_PROFORMAS)
+    assert not user.has_permission(Permission.MANAGE_AGENT_PROMPT)
     assert not user.can_access_branch(TEHRAN)
 
 
@@ -44,8 +65,10 @@ def test_branch_isolation_only_allows_own_branch() -> None:
 def test_role_values_and_labels() -> None:
     assert Role.SALES_EXPERT.value == "sales_expert"
     assert Role.ANALYST.value == "analyst"
+    assert Role.MANAGER.value == "manager"
     assert Role.SALES_EXPERT.label == "کارشناس فروش"
     assert Role.ANALYST.label == "تحلیلگر"
+    assert Role.MANAGER.label == "مدیر"
 
 
 def test_ensure_permission_allows_granted_permission() -> None:

@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
-import math
-import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from erp.application.reporting.dto import BranchOverview
 from erp.domain.identity.models import Role, Session, User
+from erp.infrastructure.knowledge.embedding import HashTextEmbedder
 
 TEHRAN = "تهران"
 ISFAHAN = "اصفهان"
@@ -23,6 +20,8 @@ EXPECTED_MIGRATION_VERSIONS = [
     "0003_identity",
     "0004_knowledge_pgvector",
     "0005_net_sales_function",
+    "0006_manager_role",
+    "0007_agent_prompt",
 ]
 
 MSG_INVALID_CREDENTIALS = "نام کاربری یا گذرواژه نادرست است."
@@ -133,83 +132,16 @@ DEFAULT_OVERVIEWS: dict[str, BranchOverview] = {
 }
 
 
-class TestHashEmbedder:
-    """Deterministic 768-dimensional embedder for integration tests.
+class TestHashEmbedder(HashTextEmbedder):
+    """Deterministic 1536-dimensional embedder for integration tests.
 
     It intentionally avoids model downloads and external APIs. Word-token
     feature hashing keeps the semantic expectations of the knowledge fixtures
     while exercising the real pgvector storage and cosine search.
     """
 
-    dimensions = 768
-    _token = re.compile(r"[^\W_]+", re.UNICODE)
-    _stopwords = frozenset(
-        {
-            "و",
-            "در",
-            "به",
-            "از",
-            "که",
-            "این",
-            "را",
-            "با",
-            "برای",
-            "است",
-            "هست",
-            "بود",
-            "شد",
-            "می",
-            "نمی",
-            "تا",
-            "بر",
-            "هم",
-            "یا",
-            "اگر",
-            "اما",
-            "هر",
-            "چه",
-            "چی",
-            "کدام",
-            "چند",
-            "آیا",
-            "شده",
-            "بوده",
-            "دارد",
-            "دارند",
-            "خود",
-            "آن",
-            "یک",
-            "نه",
-        }
-    )
-
-    def _normalize(self, text: str) -> str:
-        value = unicodedata.normalize("NFKC", text).replace("\u200c", " ")
-        return re.sub(r"\s+", " ", value).strip().lower()
-
-    def _tokens(self, text: str) -> list[str]:
-        return [
-            token
-            for token in self._token.findall(self._normalize(text))
-            if token not in self._stopwords
-        ]
-
-    def embed(self, text: str) -> list[float]:
-        return self.embed_query(text)
-
-    def embed_query(self, text: str) -> list[float]:
-        vector = [0.0] * self.dimensions
-        for token in self._tokens(text):
-            digest = hashlib.blake2b(token.encode("utf-8"), digest_size=8).digest()
-            value = int.from_bytes(digest, "big")
-            vector[value % self.dimensions] += 1.0 if (value >> 63) == 0 else -1.0
-        norm = math.sqrt(sum(value * value for value in vector))
-        if norm == 0.0:
-            return vector
-        return [value / norm for value in vector]
-
-    def embed_documents(self, texts) -> list[list[float]]:
-        return [self.embed_query(text) for text in texts]
+    def __init__(self, dimensions: int = 1536) -> None:
+        super().__init__(dimensions=dimensions)
 
 
 @dataclass

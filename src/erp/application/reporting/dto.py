@@ -54,55 +54,55 @@ class CustomerPurchaseHistoryLine:
 
 
 @dataclass(frozen=True, slots=True)
-class NetSalesReport:
+class DateRangeReport:
     start_date: date
     end_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class ReferenceDateReport:
+    reference_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class BranchReport:
+    branch: str
+
+
+@dataclass(frozen=True, slots=True)
+class NetSalesReport(DateRangeReport):
     branch: str
     service_id: int | None
     net_sales_rial: int
 
 
 @dataclass(frozen=True, slots=True)
-class TopServicesReport:
-    start_date: date
-    end_date: date
+class TopServicesReport(DateRangeReport):
     branch: str
     services: tuple[TopServiceSales, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class OverdueReport:
-    reference_date: date
+class OverdueReport(ReferenceDateReport):
     branch: str
     summary: OverdueSummary
     customers: tuple[OverdueCustomerBalance, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class ActiveCustomersReport:
-    reference_date: date
+class ActiveCustomersReport(ReferenceDateReport):
     period_start: date
     branch: str
     active_customers_count: int
-    def asdict(self) -> dict:
-        d = {
-            ""
-        }
-        # Customize: drop sensitive fields, transform values, etc.
-        d.pop("password", None)
-        d["age"] = str(d["age"])  # e.g. convert to string
-        return d
 
 
 @dataclass(frozen=True, slots=True)
-class MonthlyNetSalesReport:
-    branch: str
+class MonthlyNetSalesReport(BranchReport):
     comparison: MonthlyNetSalesComparison
 
 
 @dataclass(frozen=True, slots=True)
-class CustomerPurchaseHistoryReport:
-    branch: str
+class CustomerPurchaseHistoryReport(BranchReport):
     customer_name: str
     start_date: date
     end_date: date

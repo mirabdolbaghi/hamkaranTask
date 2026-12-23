@@ -12,6 +12,7 @@ from erp.presentation.api.app import create_app
 from erp.presentation.api.dependencies import (
     get_auth_service,
     get_settings,
+    get_text_embedder,
 )
 from tests.support import (
     ISFAHAN,
@@ -22,6 +23,7 @@ from tests.support import (
     InMemorySessionRepository,
     InMemoryUserRepository,
     PlainPasswordHasher,
+    TestHashEmbedder,
     make_user,
 )
 
@@ -60,9 +62,20 @@ def isfahan_expert() -> User:
 
 
 @pytest.fixture
-def inactive_user() -> User:
+def manager() -> User:
     return make_user(
         4,
+        "user4",
+        role=Role.MANAGER,
+        branch=TEHRAN,
+        display_name="Manager Tehran",
+    )
+
+
+@pytest.fixture
+def inactive_user() -> User:
+    return make_user(
+        5,
         "disabled",
         role=Role.ANALYST,
         branch=TEHRAN,
@@ -76,10 +89,11 @@ def users_repo(
     sales_expert: User,
     analyst: User,
     isfahan_expert: User,
+    manager: User,
     inactive_user: User,
 ) -> InMemoryUserRepository:
     return InMemoryUserRepository.from_users(
-        sales_expert, analyst, isfahan_expert, inactive_user
+        sales_expert, analyst, isfahan_expert, manager, inactive_user
     )
 
 
@@ -133,6 +147,7 @@ def api_app(
     application = create_app()
     application.dependency_overrides[get_settings] = lambda: api_settings
     application.dependency_overrides[get_auth_service] = lambda: auth_service
+    application.dependency_overrides[get_text_embedder] = lambda: TestHashEmbedder()
     return application
 
 

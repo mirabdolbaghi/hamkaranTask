@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -65,10 +66,17 @@ class StaticEmbedder:
 @dataclass
 class FakeKnowledgeRepository:
     hits: list[KnowledgeSearchHit] = field(default_factory=list)
+    existing_ids: set[str] = field(default_factory=set)
+    added: list[EmbeddedKnowledgeDocument] = field(default_factory=list)
 
-    def replace_documents(
+    def existing_document_ids(self, document_ids: Sequence[str]) -> set[str]:
+        return set(document_ids) & self.existing_ids
+
+    def add_documents(
         self, documents: list[EmbeddedKnowledgeDocument]
     ) -> IngestResult:
+        self.added.extend(documents)
+        self.existing_ids.update(document.document_id for document in documents)
         return IngestResult(len(documents))
 
     def search(self, embedding, limit: int) -> list[KnowledgeSearchHit]:

@@ -24,7 +24,7 @@ def test_ingest_knowledge_into_pgvector_and_search(
     second = ingest_knowledge(db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder())
 
     assert first.documents_count == 7
-    assert second == first
+    assert second.documents_count == 0
 
     columns = {
         (row["table_name"], row["column_name"])
@@ -64,7 +64,7 @@ def test_ingest_knowledge_into_pgvector_and_search(
         "SAL-01",
         "SAL-02",
     }
-    assert all(row["dims"] == 768 for row in rows)
+    assert all(row["dims"] == 1536  for row in rows)
 
     embedder = TestHashEmbedder()
     repository = PostgresKnowledgeRepository(db_conn)
@@ -86,11 +86,29 @@ def test_ingest_knowledge_into_pgvector_and_search(
 def test_ingest_knowledge_is_idempotent_on_counts(
     db_conn: psycopg.Connection,
 ) -> None:
-    ingest_knowledge(db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder())
-    ingest_knowledge(db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder())
+    first = ingest_knowledge(db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder())
+    second = ingest_knowledge(db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder())
 
+    assert first.documents_count == 7
+    assert second.documents_count == 0
     documents = PostgresKnowledgeRepository(db_conn).stats()
     assert documents == 7
+
+
+def test_ingest_knowledge_adds_only_missing_documents(
+    db_conn: psycopg.Connection,
+) -> None:
+    ingest_knowledge(db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder())
+    db_conn.execute(
+        "DELETE FROM knowledge.documents WHERE document_id = 'SAL-02'"
+    )
+
+    result = ingest_knowledge(
+        db_conn, KNOWLEDGE_DIR, embedder=TestHashEmbedder()
+    )
+
+    assert result.documents_count == 1
+    assert PostgresKnowledgeRepository(db_conn).stats() == 7
 
 
 def test_ask_knowledge_base_use_case_returns_sources(

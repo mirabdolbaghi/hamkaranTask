@@ -26,7 +26,7 @@ def test_fresh_database_applies_migrations_in_order(test_database_url: str) -> N
                 """
                 SELECT schema_name
                 FROM information_schema.schemata
-                WHERE schema_name IN ('source', 'identity', 'knowledge', 'public')
+                WHERE schema_name IN ('source', 'identity', 'knowledge', 'agent', 'public')
                 """
             ).fetchall()
         }
@@ -37,7 +37,7 @@ def test_fresh_database_applies_migrations_in_order(test_database_url: str) -> N
     assert applied == EXPECTED_VERSIONS
     assert [row[0] for row in rows] == EXPECTED_VERSIONS
     assert all(len(row[1]) == 64 for row in rows)
-    assert schemas == {"source", "identity", "knowledge", "public"}
+    assert schemas == {"source", "identity", "knowledge", "agent", "public"}
     assert vector_extension == ("vector",)
 
 

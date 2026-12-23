@@ -150,19 +150,80 @@ function renderAgentMessage(message) {
       ${renderKnowledgeSources(message.sources || [])}
     </article>`;
 }
-
+const services = ['اشتراک منابع انسانی','استقرار سامانه','روز کارشناسی','آموزش کاربران','پشتیبانی ویژه','انتقال داده',
+'روز کارشناسی','اتصال به سامانه‌های دیگر','پشتیبانی نسخه قدیمی']
+const random = Math.floor(Math.random() * services.length);
 const SUGGESTIONS = [
   "سقف تخفیف مشتری طلایی چند درصد است؟",
-  "فروش خالص آذر ۱۴۰۵ شعبه من را گزارش کن",
-  "تعداد مشتریان فعال شعبه من را بگو",
+  "فروش خالص آذر ماه ۱۴۰۵ شعبه من را گزارش کن",
+  "تعداد مشتریان فعال را بگو",
   "برای آریا گستر، اشتراک مالی ۵ کاربر برای ۲ ماه با ۱۰ درصد تخفیف می‌خوام",
+  "سقف تخفیف مشتری طلایی در سال۲۰۲۵چقدر بود؟",
+  "فروش خالص را در بازهٔ تابستان ۱۴۰۵ خدمت، "+services[random]+" چقدر است?",
+  "سه خدمت برتر را بر اساس فروش خالص ماه  گذشته",
+  " مشتریان دارای بدهی معوق و ماندهٔ معوق هر کدام را، از ۳ ماه پیش محاسبه کن.",
+  "فروش خالص دو ماه گذشته را با هم مقایسه کن",
+  "سابقهٔ خرید یک مشتری را در بازهٔ مشخص، شامل تاریخ، خدمت"
 ];
 
-export function renderChat({ user, agent = {} }) {
+function renderManagerPrompt(prompt = {}) {
+  const {
+    value = "",
+    loading = false,
+    pending = false,
+    error = "",
+    saved = false,
+  } = prompt;
+  const disabled = pending || loading ? "disabled" : "";
+
+  return `
+    <section class="manager-prompt" aria-labelledby="manager-prompt-title">
+      <div class="manager-prompt__head">
+        <div>
+          <p class="eyebrow">ویژه مدیر</p>
+          <h2 id="manager-prompt-title">دستور دستیار</h2>
+        </div>
+        <span class="badge badge--ok">کنترل رفتار عامل</span>
+      </div>
+      <p class="muted">
+        این دستور برای همه گفتگوهای دستیار اعمال می‌شود؛ قواعد امنیتی و
+        جداسازی شعبه همچنان پابرجاست.
+      </p>
+      <form id="agent-prompt-form" class="manager-prompt__form">
+        <label for="agent-prompt">دستور مدیر</label>
+        <textarea
+          id="agent-prompt"
+          name="prompt"
+          rows="4"
+          maxlength="4000"
+          placeholder="مثلاً: پاسخ‌ها را کوتاه و همراه با خلاصه مدیریتی بنویس…"
+          ${disabled}
+        >${escapeHtml(value)}</textarea>
+        <div class="manager-prompt__actions">
+          <button type="submit" class="btn btn--primary" ${disabled}>
+            ${pending ? "در حال ذخیره…" : "ذخیره دستور"}
+          </button>
+          ${saved ? `<span class="manager-prompt__saved" role="status">ذخیره شد.</span>` : ""}
+        </div>
+      </form>
+      ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ""}
+    </section>`;
+}
+
+export function renderChat({ user, agent = {}, prompt = {} }) {
   const { messages = [], error = "", pending = false } = agent;
   const disabled = pending ? "disabled" : "";
+  const canManagePrompt = (user.permissions || []).includes(
+    "agent_prompt:manage",
+  );
 
   const items = messages.map(renderAgentMessage).join("");
+  const suggestionButtons = SUGGESTIONS.map(
+    (text) => `
+      <button type="button" class="chat-suggestion" data-agent-suggestion="${escapeHtml(text)}" ${disabled}>
+        ${escapeHtml(text)}
+      </button>`,
+  ).join("");
   const emptyState = messages.length
     ? ""
     : `
@@ -171,14 +232,6 @@ export function renderChat({ user, agent = {} }) {
           درباره سیاست‌های سازمانی، گزارش‌های فروش، مشتریان و فاکتورهای شعبه
           <strong>${escapeHtml(user.branch)}</strong> بپرسید.
         </p>
-        <div class="chat-suggestions">
-          ${SUGGESTIONS.map(
-            (text) => `
-              <button type="button" class="chat-suggestion" data-agent-suggestion="${escapeHtml(text)}" ${disabled}>
-                ${escapeHtml(text)}
-              </button>`,
-          ).join("")}
-        </div>
       </div>`;
   const typing = pending
     ? `
@@ -214,6 +267,8 @@ export function renderChat({ user, agent = {} }) {
           </p>
         </section>
 
+        ${canManagePrompt ? renderManagerPrompt(prompt) : ""}
+
         <section class="chat-panel" aria-labelledby="chat-title">
           <h2 id="chat-title" class="sr-only">گفتگو با دستیار</h2>
           <div
@@ -226,6 +281,10 @@ export function renderChat({ user, agent = {} }) {
             ${emptyState}
             ${items}
             ${typing}
+          </div>
+
+          <div class="chat-suggestions chat-suggestions--input" aria-label="پیشنهادهای پرسش">
+            ${suggestionButtons}
           </div>
 
           <form id="agent-form" class="chat-form">

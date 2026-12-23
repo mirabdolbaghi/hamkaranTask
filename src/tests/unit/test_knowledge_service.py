@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -40,15 +41,22 @@ class FakeEmbedder:
 class FakeKnowledgeRepository:
     hits: list[KnowledgeSearchHit] = field(default_factory=list)
     documents_count: int = 7
-    replaced: list[EmbeddedKnowledgeDocument] = field(default_factory=list)
+    existing_ids: set[str] = field(default_factory=set)
+    added: list[EmbeddedKnowledgeDocument] = field(default_factory=list)
+    existing_id_queries: list[list[str]] = field(default_factory=list)
     search_calls: list[tuple[list[float] | tuple[float, ...], int]] = field(
         default_factory=list
     )
 
-    def replace_documents(
+    def existing_document_ids(self, document_ids: Sequence[str]) -> set[str]:
+        self.existing_id_queries.append(list(document_ids))
+        return set(document_ids) & self.existing_ids
+
+    def add_documents(
         self, documents: list[EmbeddedKnowledgeDocument]
     ) -> IngestResult:
-        self.replaced = list(documents)
+        self.added.extend(documents)
+        self.existing_ids.update(document.document_id for document in documents)
         return IngestResult(documents_count=len(documents))
 
     def search(
@@ -71,7 +79,7 @@ def _hit(document_id: str = "SAL-02", score: float = 0.8) -> KnowledgeSearchHit:
     )
 
 
-def test_ingest_knowledge_embeds_documents_and_replaces_contents() -> None:
+def test_ingest_knowledge_embeds_new_documents() -> None:
     repo = FakeKnowledgeRepository()
     embedder = FakeEmbedder()
     parsed = [
@@ -86,12 +94,63 @@ def test_ingest_knowledge_embeds_documents_and_replaces_contents() -> None:
     result = IngestKnowledge(repo, embedder).execute(parsed)
 
     assert result == IngestResult(documents_count=1)
+    assert repo.existing_id_queries == [["SAL-02"]]
     assert embedder.calls == ["بخش اول. بخش دوم."]
-    assert len(repo.replaced) == 1
-    document = repo.replaced[0]
+    assert len(repo.added) == 1
+    document = repo.added[0]
     assert document.document_id == "SAL-02"
     assert document.body == "بخش اول. بخش دوم."
     assert document.embedding == (1.0, 0.0, 0.0)
+
+
+def test_ingest_knowledge_skips_documents_already_in_database() -> None:
+    repo = FakeKnowledgeRepository(existing_ids={"SAL-02"})
+    embedder = FakeEmbedder()
+    parsed = [
+        ParsedKnowledgeDocument(
+            document_id="SAL-02",
+            title="تخفیف خدمات",
+            valid_from=NOW_DATE,
+            body="محتوای قبلی",
+        ),
+        ParsedKnowledgeDocument(
+            document_id="FIN-01",
+            title="گزارش فروش خالص",
+            valid_from=NOW_DATE,
+            body="محتوای جدید",
+        ),
+    ]
+
+    result = IngestKnowledge(repo, embedder).execute(parsed)
+
+    assert result == IngestResult(documents_count=1)
+    assert embedder.calls == ["محتوای جدید"]
+    assert [document.document_id for document in repo.added] == ["FIN-01"]
+
+
+def test_ingest_knowledge_does_not_embed_when_all_documents_exist() -> None:
+    repo = FakeKnowledgeRepository(existing_ids={"SAL-02", "FIN-01"})
+    embedder = FakeEmbedder()
+    parsed = [
+        ParsedKnowledgeDocument(
+            document_id="SAL-02",
+            title="تخفیف خدمات",
+            valid_from=NOW_DATE,
+            body="محتوای قبلی",
+        ),
+        ParsedKnowledgeDocument(
+            document_id="FIN-01",
+            title="گزارش فروش خالص",
+            valid_from=NOW_DATE,
+            body="محتوای دیگر",
+        ),
+    ]
+
+    result = IngestKnowledge(repo, embedder).execute(parsed)
+
+    assert result == IngestResult(documents_count=0)
+    assert embedder.calls == []
+    assert repo.added == []
 
 
 def test_ask_knowledge_base_answers_with_citations() -> None:

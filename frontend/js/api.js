@@ -53,9 +53,19 @@ export const authApi = {
 };
 
 export const agentApi = {
-  ask: (message, history = []) =>
+  ask: (message, history = [], { systemPrompt } = {}) =>
     request("/api/assistant/agent", {
       method: "POST",
-      body: { message, history },
+      body: {
+        message,
+        history,
+        ...(systemPrompt ? { system_prompt: systemPrompt } : {}),
+      },
+    }),
+  getPrompt: () => request("/api/assistant/prompt"),
+  updatePrompt: (prompt) =>
+    request("/api/assistant/prompt", {
+      method: "PUT",
+      body: { prompt },
     }),
 };

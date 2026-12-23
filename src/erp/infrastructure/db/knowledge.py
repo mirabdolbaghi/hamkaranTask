@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+
 import psycopg
 from psycopg.rows import dict_row
 
@@ -24,13 +24,31 @@ class PostgresKnowledgeRepository:
     def __init__(self, conn: psycopg.Connection) -> None:
         self._conn = conn
 
+    def existing_document_ids(
+        self, document_ids: Sequence[str]
+    ) -> set[str]:
+        if not document_ids:
+            return set()
+        with self._conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT document_id
+                FROM knowledge.documents
+                WHERE document_id = ANY(%s)
+                """,
+                (list(document_ids),),
+            )
+            return {row["document_id"] for row in cur.fetchall()}
+
     def add_documents(
         self, documents: list[EmbeddedKnowledgeDocument]
     ) -> IngestResult:
+        if not documents:
+            return IngestResult(documents_count=0)
+        inserted = 0
         with self._conn.transaction():
             with self._conn.cursor() as cur:
                 cur.execute("SELECT pg_advisory_xact_lock(%s)", (_ADVISORY_LOCK_KEY,))
-                cur.execute("DELETE FROM knowledge.documents")
                 for document in documents:
                     cur.execute(
                         """
@@ -38,6 +56,7 @@ class PostgresKnowledgeRepository:
                             document_id, title, valid_from, body, embedding
                         )
                         VALUES (%s, %s, %s, %s, %s::vector)
+                        ON CONFLICT (document_id) DO NOTHING
                         """,
                         (
                             document.document_id,
@@ -47,7 +66,8 @@ class PostgresKnowledgeRepository:
                             vector_to_text(document.embedding),
                         ),
                     )
-        return IngestResult(documents_count=len(documents))
+                    inserted += cur.rowcount
+        return IngestResult(documents_count=inserted)
 
     def search(
         self,
@@ -82,29 +102,6 @@ class PostgresKnowledgeRepository:
             for row in rows
         ]
 
-    def search_one(self,document_id:str = None,valid_from: date = None):
-        with self._conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT * FROM knowledge.documents
-                WHERE (%(document_id)s::text IS NULL OR document_id = %(document_id)s::text)
-                AND (%(valid_from)s::date IS NULL OR valid_from = %(valid_from)s::date)
-                """,
-                {"document_id": document_id, "valid_from": valid_from},
-            )
-            row = cur.fetchone()
-            if not row:
-                return None
-            return EmbeddedKnowledgeDocument(
-                    document_id=row["document_id"],
-                    title=row["title"],
-                    body=row["body"],
-                    valid_from=row["valid_from"],
-                    embedding=row["embedding"],
-                )
-                
-            
-    
     def stats(self) -> int:
         with self._conn.cursor(row_factory=dict_row) as cur:
             cur.execute("SELECT count(*)::int AS documents_count FROM knowledge.documents")

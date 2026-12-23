@@ -8,6 +8,7 @@ from enum import StrEnum
 class Role(StrEnum):
     SALES_EXPERT = "sales_expert"
     ANALYST = "analyst"
+    MANAGER = "manager"
 
     @property
     def label(self) -> str:
@@ -17,17 +18,26 @@ class Role(StrEnum):
 _ROLE_LABELS: dict[Role, str] = {
     Role.SALES_EXPERT: "کارشناس فروش",
     Role.ANALYST: "تحلیلگر",
+    Role.MANAGER: "مدیر",
 }
 
 
 class Permission(StrEnum):
     VIEW_REPORTS = "reports:read"
     MANAGE_PROFORMAS = "proformas:manage"
+    MANAGE_AGENT_PROMPT = "agent_prompt:manage"
 
 
 _ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.SALES_EXPERT: frozenset({Permission.VIEW_REPORTS, Permission.MANAGE_PROFORMAS}),
     Role.ANALYST: frozenset({Permission.VIEW_REPORTS}),
+    Role.MANAGER: frozenset(
+        {
+            Permission.VIEW_REPORTS,
+            Permission.MANAGE_PROFORMAS,
+            Permission.MANAGE_AGENT_PROMPT,
+        }
+    ),
 }
 
 

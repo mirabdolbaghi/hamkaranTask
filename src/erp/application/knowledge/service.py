@@ -48,24 +48,26 @@ def _embed_query(embedder: TextEmbedder, text: str) -> list[float]:
 
 
 class IngestKnowledge:
-    """Embeds parsed markdown documents and replaces the vector store contents."""
+    """Embeds documents not already stored and adds them to the vector store."""
 
     def __init__(self, repository: KnowledgeRepository, embedder: TextEmbedder) -> None:
         self._repository = repository
         self._embedder = embedder
-        
-    def remove_exists_documents(self, documents: Sequence[ParsedKnowledgeDocument]) -> Sequence[ParsedKnowledgeDocument]:
-        for i , doc in enumerate(documents,start=0):
-            if self._repository.search_one(document_id = doc.document_id):
-                del documents[i]
-        return documents
-
 
     def execute(self, documents: Sequence[ParsedKnowledgeDocument]) -> IngestResult:
-        # documents = self.remove_exists_documents(documents)
-        if len(documents) == 0:
+        if not documents:
             return IngestResult(0)
-        vectors = _embed_documents(self._embedder, [document.body for document in documents])
+        existing_ids = self._repository.existing_document_ids(
+            [document.document_id for document in documents]
+        )
+        missing = [
+            document
+            for document in documents
+            if document.document_id not in existing_ids
+        ]
+        if not missing:
+            return IngestResult(0)
+        vectors = _embed_documents(self._embedder, [document.body for document in missing])
         embedded = [
             EmbeddedKnowledgeDocument(
                 document_id=document.document_id,
@@ -74,7 +76,7 @@ class IngestKnowledge:
                 body=document.body,
                 embedding=tuple(vector),
             )
-            for document, vector in zip(documents, vectors, strict=True)
+            for document, vector in zip(missing, vectors, strict=True)
         ]
         return self._repository.add_documents(embedded)
 

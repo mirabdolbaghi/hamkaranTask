@@ -20,6 +20,7 @@ export function formatRial(value) {
 export const PERMISSION_LABELS = {
   "reports:read": "مشاهده گزارش‌های شعبه",
   "proformas:manage": "مدیریت پیش‌فاکتور",
+  "agent_prompt:manage": "مدیریت دستور دستیار",
 };
 
 // Demo-only accounts for the training environment. Passwords are documented in README.
@@ -41,5 +42,11 @@ export const DEMO_ACCOUNTS = [
     password: "demo3-erp",
     label: "کاربر ۳",
     role: "کارشناس فروش اصفهان",
+  },
+  {
+    username: "user4",
+    password: "demo4-erp",
+    label: "کاربر ۴",
+    role: "مدیر تهران",
   },
 ];

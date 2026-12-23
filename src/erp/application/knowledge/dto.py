@@ -9,8 +9,8 @@ from typing import Protocol
 
 
 @dataclass(frozen=True, slots=True)
-class ParsedKnowledgeDocument:
-    """A markdown document read from the knowledge directory."""
+class KnowledgeDocument:
+    """Content fields shared by every stored or retrieved knowledge document."""
 
     document_id: str
     title: str
@@ -19,20 +19,17 @@ class ParsedKnowledgeDocument:
 
 
 @dataclass(frozen=True, slots=True)
-class EmbeddedKnowledgeDocument:
-    document_id: str
-    title: str
-    valid_from: date | None
-    body: str
+class ParsedKnowledgeDocument(KnowledgeDocument):
+    """A markdown document read from the knowledge directory."""
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddedKnowledgeDocument(KnowledgeDocument):
     embedding: tuple[float, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class KnowledgeSearchHit:
-    document_id: str
-    title: str
-    valid_from: date | None
-    body: str
+class KnowledgeSearchHit(KnowledgeDocument):
     score: float
 
 

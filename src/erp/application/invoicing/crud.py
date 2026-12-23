@@ -8,8 +8,6 @@ from erp.domain.invoicing.errors import (
     CustomerHasInvoices,
     CustomerNotFound,
     DiscountExceedsLimit,
-    InvalidCustomerName,
-    InvalidCustomerTier,
     InvalidDiscount,
     InvalidDueDate,
     InvalidInvoiceLine,
@@ -27,27 +25,12 @@ from erp.domain.invoicing.models import (
 )
 
 from .dto import (
-    CreateCustomerCommand,
     InvoiceDetails,
     InvoiceSummary,
-    UpdateCustomerCommand,
     UpdateInvoiceCommand,
 )
 from .ports import CustomerRepository, InvoiceRepository, InvoiceManagementRepository
 
-
-def _clean_name(value: str, *, field: str = "name") -> str:
-    cleaned = value.strip()
-    if not cleaned:
-        raise InvalidCustomerName(f"{field} must not be empty")
-    return cleaned
-
-
-def _clean_tier(value: str) -> str:
-    tier = value.strip().lower()
-    if tier not in CUSTOMER_TIERS:
-        raise InvalidCustomerTier(f"unsupported customer tier: {value!r}")
-    return tier
 
 
 class ListCustomers:
@@ -58,78 +41,6 @@ class ListCustomers:
         ensure_permission(user, Permission.VIEW_REPORTS)
         cleaned = search.strip() if search else None
         return self._repository.list_customers(user.branch, cleaned or None)
-
-
-class GetCustomer:
-    def __init__(self, repository: CustomerRepository) -> None:
-        self._repository = repository
-
-    def execute(self, user: User, customer_id: int) -> Customer:
-        ensure_permission(user, Permission.VIEW_REPORTS)
-        customer = self._repository.get_customer(customer_id)
-        if customer is None or not user.can_access_branch(customer.branch):
-            raise CustomerNotFound(customer_id)
-        return customer
-
-
-class CreateCustomer:
-    def __init__(self, repository: CustomerRepository) -> None:
-        self._repository = repository
-
-    def execute(
-        self, user: User, command: CreateCustomerCommand
-    ) -> Customer:
-        ensure_permission(user, Permission.MANAGE_PROFORMAS)
-        name = _clean_name(command.name)
-        tier = _clean_tier(command.tier or "standard")
-        return self._repository.create_customer(
-            name=name, branch=user.branch, tier=tier
-        )
-
-
-class UpdateCustomer:
-    def __init__(self, repository: CustomerRepository) -> None:
-        self._repository = repository
-
-    def execute(
-        self, user: User, command: UpdateCustomerCommand
-    ) -> Customer:
-        ensure_permission(user, Permission.MANAGE_PROFORMAS)
-        existing = self._repository.get_customer(command.customer_id)
-        if existing is None or not user.can_access_branch(existing.branch):
-            raise CustomerNotFound(command.customer_id)
-        name = (
-            _clean_name(command.name)
-            if command.name is not None
-            else None
-        )
-        tier = (
-            _clean_tier(command.tier)
-            if command.tier is not None
-            else None
-        )
-        updated = self._repository.update_customer(
-            customer_id=command.customer_id,
-            branch=user.branch,
-            name=name,
-            tier=tier,
-        )
-        if updated is None:
-            raise CustomerNotFound(command.customer_id)
-        return updated
-
-
-class DeleteCustomer:
-    def __init__(self, repository: CustomerRepository) -> None:
-        self._repository = repository
-
-    def execute(self, user: User, customer_id: int) -> None:
-        ensure_permission(user, Permission.MANAGE_PROFORMAS)
-        existing = self._repository.get_customer(customer_id)
-        if existing is None or not user.can_access_branch(existing.branch):
-            raise CustomerNotFound(customer_id)
-        if not self._repository.delete_customer(customer_id, user.branch):
-            raise CustomerNotFound(customer_id)
 
 
 class ListInvoices:
@@ -314,13 +225,9 @@ class VoidInvoice:
 
 
 __all__ = [
-    "CreateCustomer",
-    "DeleteCustomer",
-    "GetCustomer",
     "GetInvoice",
     "ListCustomers",
     "ListInvoices",
-    "UpdateCustomer",
     "UpdateInvoice",
     "VoidInvoice",
     "CustomerHasInvoices",

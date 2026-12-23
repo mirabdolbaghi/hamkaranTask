@@ -59,7 +59,7 @@ def test_defaults() -> None:
     assert settings.cookie_secure is False
     assert settings.embedding_provider == "openai"
     assert settings.embedding_model == "text-embedding-3-small"
-    assert settings.embedding_dimensions == 768
+    assert settings.embedding_dimensions == 1536 
 
 
 def test_environment_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,7 +69,7 @@ def test_environment_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("COOKIE_SECURE", "true")
     monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
     monkeypatch.setenv("EMBEDDING_MODEL", "text-embedding-3-small")
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "768")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1536")
     monkeypatch.setenv("EMBEDDING_API_BASE", "https://api.example.com/v1")
     monkeypatch.setenv("EMBEDDING_API_KEY", "test-key")
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "16")
@@ -84,7 +84,7 @@ def test_environment_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
         cookie_secure=True,
         embedding_provider="openai",
         embedding_model="text-embedding-3-small",
-        embedding_dimensions=768,
+        embedding_dimensions=1536,
         embedding_api_base="https://api.example.com/v1",
         embedding_api_key="test-key",
         embedding_batch_size=16,
@@ -114,7 +114,7 @@ def test_env_file_values(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
         "COOKIE_SECURE=yes\n"
         "export EMBEDDING_PROVIDER=openai\n"
         "EMBEDDING_MODEL=text-embedding-3-small\n"
-        "EMBEDDING_DIMENSIONS=768\n"
+        "EMBEDDING_DIMENSIONS=1536\n"
         "EMBEDDING_API_BASE=https://api.example.com/v1\n"
         "EMBEDDING_API_KEY=file-key\n"
         "EMBEDDING_BATCH_SIZE=16\n"
@@ -132,7 +132,7 @@ def test_env_file_values(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
         cookie_secure=True,
         embedding_provider="openai",
         embedding_model="text-embedding-3-small",
-        embedding_dimensions=768,
+        embedding_dimensions=1536,
         embedding_api_base="https://api.example.com/v1",
         embedding_api_key="file-key",
         embedding_batch_size=16,

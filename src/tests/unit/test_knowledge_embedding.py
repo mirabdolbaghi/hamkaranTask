@@ -8,6 +8,7 @@ import requests
 
 from erp.infrastructure.config import Settings
 from erp.infrastructure.knowledge.embedding import (
+    HashTextEmbedder,
     OpenAICompatibleEmbedder,
     create_text_embedder,
 )
@@ -180,14 +181,40 @@ def test_create_text_embedder_selects_openai_compatible_backend() -> None:
             embedding_model="text-embedding-3-small",
             embedding_api_base="https://api.example.com/v1",
             embedding_api_key="key",
-            embedding_dimensions=768,
+            embedding_dimensions=1536 ,
         )
     )
 
     assert isinstance(embedder, OpenAICompatibleEmbedder)
-    assert embedder.dimensions == 768
+    assert embedder.dimensions == 1536 
     assert embedder.model_name == "text-embedding-3-small"
     embedder.close()
+
+
+def test_create_text_embedder_selects_hash_backend_for_offline_tests() -> None:
+    embedder = create_text_embedder(
+        _settings(embedding_provider="hash", embedding_dimensions=16)
+    )
+
+    assert isinstance(embedder, HashTextEmbedder)
+    assert embedder.dimensions == 16
+    vector = embedder.embed("سقف تخفیف مشتری طلایی")
+    assert len(vector) == 16
+    assert abs(sum(value * value for value in vector) ** 0.5 - 1.0) < 1e-9
+    assert vector == embedder.embed("سقف تخفیف مشتری طلایی")
+    assert embedder.embed_documents(["a", "b"]) == [
+        embedder.embed_query("a"),
+        embedder.embed_query("b"),
+    ]
+
+
+def test_hash_backend_accepts_mock_alias() -> None:
+    embedder = create_text_embedder(
+        _settings(embedding_provider="mock", embedding_dimensions=8)
+    )
+
+    assert isinstance(embedder, HashTextEmbedder)
+    assert embedder.dimensions == 8
 
 
 def test_create_text_embedder_rejects_unknown_provider() -> None:

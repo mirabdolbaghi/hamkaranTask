@@ -31,7 +31,7 @@ def test_reference_data_matches_expected_totals(db_conn: psycopg.Connection) -> 
     assert december_sales["december_sales_rial"] == 99_160_900_000
 
 
-def test_identity_seed_contains_three_demo_users(db_conn: psycopg.Connection) -> None:
+def test_identity_seed_contains_demo_users(db_conn: psycopg.Connection) -> None:
     rows = db_conn.execute(
         """
         SELECT id, username, password_hash, role, branch, display_name, is_active
@@ -47,11 +47,17 @@ def test_identity_seed_contains_three_demo_users(db_conn: psycopg.Connection) ->
         (1, "user1", "sales_expert", TEHRAN, True),
         (2, "user2", "analyst", TEHRAN, True),
         (3, "user3", "sales_expert", ISFAHAN, True),
+        (4, "user4", "manager", TEHRAN, True),
     ]
     assert all(row["display_name"] for row in rows)
 
     hasher = ScryptPasswordHasher()
-    passwords = {1: "demo1-erp", 2: "demo2-erp", 3: "demo3-erp"}
+    passwords = {
+        1: "demo1-erp",
+        2: "demo2-erp",
+        3: "demo3-erp",
+        4: "demo4-erp",
+    }
     for row in rows:
         assert row["password_hash"].startswith("scrypt$")
         assert row["password_hash"] != passwords[row["id"]]

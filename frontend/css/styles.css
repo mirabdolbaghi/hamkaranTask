@@ -901,6 +901,73 @@ button:disabled {
   margin-bottom: 0.35rem;
 }
 
+.manager-prompt {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.15rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid #99f6e4;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+}
+
+.manager-prompt__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.manager-prompt__head h2 {
+  font-size: 1.1rem;
+}
+
+.manager-prompt__form {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.manager-prompt__form label {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.manager-prompt__form textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  line-height: 1.8;
+}
+
+.manager-prompt__form textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.13);
+}
+
+.manager-prompt__form textarea:disabled {
+  opacity: 0.65;
+}
+
+.manager-prompt__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.manager-prompt__saved {
+  color: var(--ok);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
 .chat-panel {
   flex: 1;
   min-height: 0;
@@ -936,6 +1003,13 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.chat-suggestions--input {
+  max-height: 110px;
+  overflow-y: auto;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--line);
 }
 
 .chat-suggestion {

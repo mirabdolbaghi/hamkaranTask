@@ -9,12 +9,27 @@ const createAgentState = () => ({
   pending: false,
 });
 
+const createPromptState = () => ({
+  value: "",
+  loading: false,
+  pending: false,
+  error: "",
+  saved: false,
+});
+
 const state = {
   booting: true,
   user: null,
   login: { username: "", error: "", pending: false },
   agent: createAgentState(),
+  prompt: createPromptState(),
 };
+
+function canManagePrompt() {
+  return Boolean(
+    state.user && (state.user.permissions || []).includes("agent_prompt:manage"),
+  );
+}
 
 function scrollChatToBottom() {
   const box = document.getElementById("agent-messages");
@@ -42,6 +57,7 @@ function render() {
   root.innerHTML = renderChat({
     user: state.user,
     agent: state.agent,
+    prompt: state.prompt,
   });
   scrollChatToBottom();
   focusAgentInput();
@@ -52,6 +68,81 @@ function resetToLogin(message = "") {
   state.user = null;
   state.login = { username: "", error: message, pending: false };
   state.agent = createAgentState();
+  state.prompt = createPromptState();
+  render();
+}
+
+async function loadManagerPrompt() {
+  if (!canManagePrompt()) {
+    return;
+  }
+  state.prompt = { ...createPromptState(), loading: true };
+  render();
+  try {
+    const result = await agentApi.getPrompt();
+    if (!canManagePrompt()) {
+      return;
+    }
+    state.prompt = {
+      ...createPromptState(),
+      value: result.prompt || "",
+    };
+  } catch (error) {
+    if (error.status === 401) {
+      resetToLogin("نشست شما منقضی شده است. دوباره وارد شوید.");
+      return;
+    }
+    if (!canManagePrompt()) {
+      return;
+    }
+    state.prompt = {
+      ...createPromptState(),
+      error: error.message || "بارگذاری دستور دستیار ناموفق بود.",
+    };
+  }
+  render();
+}
+
+async function handlePromptSave(form) {
+  if (state.prompt.pending) {
+    return;
+  }
+  const value = form.elements.prompt.value;
+  state.prompt = {
+    ...state.prompt,
+    value,
+    pending: true,
+    error: "",
+    saved: false,
+  };
+  render();
+  try {
+    const result = await agentApi.updatePrompt(value);
+    if (!canManagePrompt()) {
+      return;
+    }
+    state.prompt = {
+      ...state.prompt,
+      value: result.prompt || "",
+      pending: false,
+      error: "",
+      saved: true,
+    };
+  } catch (error) {
+    if (error.status === 401) {
+      resetToLogin("نشست شما منقضی شده است. دوباره وارد شوید.");
+      return;
+    }
+    if (!canManagePrompt()) {
+      return;
+    }
+    state.prompt = {
+      ...state.prompt,
+      pending: false,
+      error: error.message || "ذخیره دستور دستیار ناموفق بود.",
+      saved: false,
+    };
+  }
   render();
 }
 
@@ -77,7 +168,9 @@ async function handleLogin(form) {
     state.user = await authApi.login(username, password);
     state.login = { username: "", error: "", pending: false };
     state.agent = createAgentState();
+    state.prompt = createPromptState();
     render();
+    await loadManagerPrompt();
   } catch (error) {
     state.login = {
       username,
@@ -154,6 +247,9 @@ root.addEventListener("submit", (event) => {
   } else if (event.target.id === "agent-form") {
     event.preventDefault();
     handleAgentAsk(event.target);
+  } else if (event.target.id === "agent-prompt-form") {
+    event.preventDefault();
+    handlePromptSave(event.target);
   }
 });
 
@@ -214,6 +310,7 @@ async function boot() {
     state.user = await authApi.me();
     state.booting = false;
     render();
+    await loadManagerPrompt();
   } catch (error) {
     const message =
       error.status && error.status !== 401 ? error.message : "";
